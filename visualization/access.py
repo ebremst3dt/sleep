@@ -1,0 +1,48 @@
+"""Ways to look at a cluster. Nothing here is needed to build statements."""
+
+from __future__ import annotations
+from collections.abc import Collection
+from postgres.cluster import Cluster
+from postgres.role import RoleName
+from role_names import RoleNames, RoleType
+
+
+def access_tree(cluster: Cluster, role: RoleName) -> str:
+    """The role and, nested under it, every role it is a member of. Roles it is
+    only an admin of are listed too, marked as giving it no access."""
+    by_name = {each.name: each for each in cluster.roles}
+    if role not in by_name:
+        raise ValueError(f"unknown role {role!r}")
+
+    def label(name: RoleName) -> str:
+        login = name in by_name and by_name[name].login
+        return f"{name} (login)" if login else name
+
+    def lines(name: RoleName, prefix: str) -> list[str]:
+        known = by_name.get(name)
+        parents = known.member_of if known is not None else ()
+        administered = known.admin_of if known is not None else ()
+        entries = [(parent, True) for parent in parents]
+        entries += [(other, False) for other in administered]
+        result: list[str] = []
+        for index, (other, is_member) in enumerate(entries):
+            last = index == len(entries) - 1
+            branch = "└── " if last else "├── "
+            if is_member:
+                result.append(f"{prefix}{branch}{label(other)}")
+                result += lines(other, prefix + ("    " if last else "│   "))
+            else:
+                result.append(f"{prefix}{branch}may grant {other} (no access)")
+        return result
+
+    return "\n".join([label(role), *lines(role, "")])
+
+
+def highest_role_type(
+    names: RoleNames, roles: Collection[RoleName], catalog: str, schema: str
+) -> RoleType | None:
+    """The highest of the schema's roles found in roles, if any."""
+    for role_type in reversed(RoleType):
+        if names.schema(catalog, schema, role_type) in roles:
+            return role_type
+    return None

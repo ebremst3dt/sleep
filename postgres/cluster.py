@@ -1,0 +1,149 @@
+from __future__ import annotations
+from dataclasses import dataclass
+from graphlib import CycleError, TopologicalSorter
+import psycopg
+from psycopg import sql
+from config import Config
+from postgres.catalog import Catalog
+from postgres.role import Role, RoleName
+from role_names import RoleNames
+from validation import require_unique_names
+
+
+@dataclass(frozen=True)
+class Cluster:
+    """What PostgreSQL also calls a cluster: one server instance with its roles and
+    catalogs.
+
+    This library does not create, start or manage clusters. It expects one that is
+    already running and reachable through the connection.
+    """
+
+    config: Config
+    connection: psycopg.Connection
+    roles: tuple[Role, ...] = ()  # pg_roles
+    catalogs: tuple[Catalog, ...] = ()  # pg_database
+
+    def __post_init__(self) -> None:
+        require_unique_names("role", (role.name for role in self.roles))
+        require_unique_names("catalog", (catalog.name for catalog in self.catalogs))
+        self._require_configured_names()
+        self._require_no_public_grant()
+        self._require_no_membership_cycle()
+        self._require_no_admin_with_access()
+
+    def _require_configured_names(self) -> None:
+        names = RoleNames(self.config)
+        for role in self.roles:
+            names.require(role.name, role.login)
+
+    def _require_no_public_grant(self) -> None:
+        if self.config.allow_public:
+            return
+        for catalog in self.catalogs:
+            catalog.require_no_public_grant()
+
+    def _require_no_membership_cycle(self) -> None:
+        try:
+            TopologicalSorter(
+                {role.name: role.member_of for role in self.roles}
+            ).prepare()
+        except CycleError as error:
+            cycle = " -> ".join(error.args[1])
+            raise ValueError(f"role membership is circular: {cycle}") from error
+
+    def _require_no_admin_with_access(self) -> None:
+        for role in self.roles:
+            both = sorted(self.effective_roles(role.name) & set(role.admin_of))
+            if not both:
+                continue
+            raise ValueError(
+                f"role {role.name!r} is an admin of roles it also has the access "
+                f"of: {', '.join(both)}"
+            )
+
+    def effective_roles(self, role: RoleName) -> frozenset[RoleName]:
+        """The role itself and every role it is a member of, directly or through
+        other roles. Its privileges are those of all of them added together."""
+        self._get_role(role)
+        by_name = {each.name: each for each in self.roles}
+        found: set[RoleName] = set()
+        pending = [role]
+        while pending:
+            current = pending.pop()
+            if current not in found:
+                found.add(current)
+                if current in by_name:
+                    pending += by_name[current].member_of
+        return frozenset(found)
+
+    def grant_membership_statement(
+        self, granter: RoleName, member: RoleName, role: RoleName
+    ) -> sql.Composed:
+        """The statement that makes member a member of role, if granter may decide
+        that. Run it as the application's own account; the granter has no such power
+        in PostgreSQL.
+
+        Refused when the granter would get the role's access out of it: granting to
+        itself or to a role it is a member of.
+        """
+        self._require_admin(granter, role)
+        if member in self.effective_roles(granter):
+            raise ValueError(
+                f"role {granter!r} cannot grant {role!r} to {member!r}: "
+                "it would get the access itself"
+            )
+        return sql.SQL("GRANT {} TO {};").format(
+            sql.Identifier(role), sql.Identifier(member)
+        )
+
+    def revoke_membership_statement(
+        self, granter: RoleName, member: RoleName, role: RoleName
+    ) -> sql.Composed:
+        self._require_admin(granter, role)
+        return sql.SQL("REVOKE {} FROM {};").format(
+            sql.Identifier(role), sql.Identifier(member)
+        )
+
+    def _require_admin(self, granter: RoleName, role: RoleName) -> None:
+        if role not in self._get_role(granter).admin_of:
+            raise ValueError(f"role {granter!r} is not an admin of {role!r}")
+
+    def _get_role(self, name: RoleName) -> Role:
+        for role in self.roles:
+            if role.name == name:
+                return role
+        raise ValueError(f"unknown role {name!r}")
+
+    def create_role_statements(self) -> list[sql.Composed]:
+        """Roles come after the roles they are a member of."""
+        by_name = {role.name: role for role in self.roles}
+        # Roles named but not defined here are assumed to exist already.
+        order = TopologicalSorter(
+            {
+                role.name: [name for name in role.member_of if name in by_name]
+                for role in self.roles
+            }
+        ).static_order()
+        return [
+            statement
+            for name in order
+            for statement in by_name[name].create_statements()
+        ]
+
+    def create_catalog_statements(self) -> list[sql.Composed]:
+        """Run these after the roles exist, on an autocommit connection."""
+        return [
+            statement
+            for catalog in self.catalogs
+            for statement in catalog.create_catalog_statements()
+        ]
+
+    def drop_catalog_statements(
+        self, if_exists: bool = False, force: bool = False
+    ) -> list[sql.Composed]:
+        """Run these on an autocommit connection to a catalog not being dropped."""
+        return [
+            catalog.drop_catalog_statement(if_exists, force)
+            for catalog in self.catalogs
+        ]

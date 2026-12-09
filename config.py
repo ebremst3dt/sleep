@@ -1,0 +1,95 @@
+from __future__ import annotations
+from dataclasses import dataclass, field
+from functools import partial
+import os
+from postgres.role import RoleName
+from reconcile.read.versions import QUERIES_BY_VERSION
+
+
+def _environment_int(name: str, default: int) -> int:
+    return int(os.environ.get(name, default))
+
+
+def _environment_bool(name: str, default: bool) -> bool:
+    return os.environ.get(name, str(default)).lower() == "true"
+
+
+@dataclass(frozen=True)
+class Config:
+    """No PostgreSQL equivalent: the settings of this application, passed to whatever
+    needs them.
+
+    A value not given is read from its environment variable, and has a default if
+    that is unset.
+    """
+
+    # Starts every role name, such as zzz_dev_analyst. PostgreSQL does not tell kinds of
+    # role apart, so the name carries it. SLEEP_ROLE_PREFIX, or "zzz_".
+    role_prefix: str = field(
+        default_factory=partial(os.environ.get, "SLEEP_ROLE_PREFIX", "zzz_")
+    )
+    # Follows the prefix in every role name, such as zzz_dev_analyst, so that several
+    # environments can share one cluster. SLEEP_ENVIRONMENT_SLUG, or "dev_".
+    environment_slug: str = field(
+        default_factory=partial(os.environ.get, "SLEEP_ENVIRONMENT_SLUG", "dev_")
+    )
+    # Follows the environment in a person's login role, such as zzz_dev_human_alice.
+    # SLEEP_HUMAN_SLUG, or "human_".
+    human_slug: str = field(
+        default_factory=partial(os.environ.get, "SLEEP_HUMAN_SLUG", "human_")
+    )
+    # Follows the environment in a program's login role, such as zzz_dev_serviceacc_pipeline.
+    # SLEEP_SERVICE_ACCOUNT_SLUG, or "serviceacc_".
+    service_account_slug: str = field(
+        default_factory=partial(
+            os.environ.get, "SLEEP_SERVICE_ACCOUNT_SLUG", "serviceacc_"
+        )
+    )
+    # The major version of the PostgreSQL cluster, which decides the queries that
+    # read its state. SLEEP_POSTGRES_VERSION, or 18.
+    postgres_version: int = field(
+        default_factory=partial(_environment_int, "SLEEP_POSTGRES_VERSION", 18)
+    )
+    # Whether anything may be granted to PUBLIC, PostgreSQL's word for every role.
+    # When False, a Cluster refuses a grant with public=True.
+    # SLEEP_ALLOW_PUBLIC ("true" or "false"), or True.
+    allow_public: bool = field(
+        default_factory=partial(_environment_bool, "SLEEP_ALLOW_PUBLIC", True)
+    )
+    # Whether setup_logging shows everything that happens, at the DEBUG level, and
+    # not only INFO and above. ZZZ_DEBUG ("True" or "False"), or False.
+    debug: bool = field(default_factory=partial(_environment_bool, "ZZZ_DEBUG", False))
+    # The same as debug, for the read step only. ZZZ_DEBUG_READ, or False.
+    debug_read: bool = field(
+        default_factory=partial(_environment_bool, "ZZZ_DEBUG_READ", False)
+    )
+    # The same as debug, for the plan step only. ZZZ_DEBUG_PLAN, or False.
+    debug_plan: bool = field(
+        default_factory=partial(_environment_bool, "ZZZ_DEBUG_PLAN", False)
+    )
+    # The same as debug, for the apply step only. ZZZ_DEBUG_APPLY, or False.
+    debug_apply: bool = field(
+        default_factory=partial(_environment_bool, "ZZZ_DEBUG_APPLY", False)
+    )
+
+    def __post_init__(self) -> None:
+        if self.postgres_version not in QUERIES_BY_VERSION:
+            supported = ", ".join(str(version) for version in QUERIES_BY_VERSION)
+            raise ValueError(
+                f"PostgreSQL {self.postgres_version} is not supported; "
+                f"supported: {supported}"
+            )
+        for part in (
+            self.role_prefix,
+            self.environment_slug,
+            self.human_slug,
+            self.service_account_slug,
+        ):
+            RoleName(part)  # the same syntax rule as a whole name
+        if self.human_slug.startswith(
+            self.service_account_slug
+        ) or self.service_account_slug.startswith(self.human_slug):
+            raise ValueError(
+                f"slugs {self.human_slug!r} and {self.service_account_slug!r} "
+                "cannot be told apart"
+            )

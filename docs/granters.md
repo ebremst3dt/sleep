@@ -1,0 +1,39 @@
+# Granters
+
+In the [role diagram](roles.md), a dotted arrow is `admin_of`: the role may decide who is a member of the role it
+points at, but gets none of its access.
+
+```python
+Role(NAMES.human("dana"), login=True, admin_of=(read("finance"), write("finance")))
+```
+
+So `zzz_dev_human_dana` decides who reads and writes finance, cannot read it, and has no
+say over any other role.
+
+This is not granted in PostgreSQL, where a role that can add members can always add
+itself. The granter asks the application, the application checks the request, and
+the application's own account runs the statement:
+
+```python
+granter, alice = NAMES.human("dana"), NAMES.human("alice")
+cluster.grant_membership_statement(granter, alice, read("finance"))
+cluster.revoke_membership_statement(granter, alice, read("finance"))
+```
+
+Both refuse a granter that is not an admin of the role. Granting is also refused
+when the granter would get the access out of it: to itself, or to a role it is a
+member of. The cluster also rejects a role declared as both an admin and a member of
+the same role, directly or through other roles.
+
+There are three kinds of account, from most to least powerful:
+
+| Account | Set up by | Can do in PostgreSQL |
+| --- | --- | --- |
+| The application's account | a superuser, once: `CREATE ROLE ... LOGIN CREATEROLE` and `GRANT CREATE ON DATABASE ... WITH GRANT OPTION` | create roles, set passwords, change members of the roles it created |
+| Granter | the application, with `admin_of` | nothing extra; it decides through the application |
+| Reader, writer, creator | the application, with `member_of` | read, write, or create schemas |
+
+Turn on statement logging for the application's account only (a superuser runs
+`ALTER ROLE ... SET log_statement = 'ddl'`). Every grant in the PostgreSQL log should
+match a request the application recorded; one that does not was made outside the
+application.

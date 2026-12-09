@@ -26,12 +26,12 @@ config = Config(
 
 | Setting | Environment variable | Default | What it does |
 | --- | --- | --- | --- |
-| `role_prefix` | `SLEEP_ROLE_PREFIX` | `zzz_` | Starts the name of every role, such as `zzz_dev_analyst`. |
-| `environment_slug` | `SLEEP_ENVIRONMENT_SLUG` | `dev_` | Follows the prefix in every role name, such as `zzz_dev_analyst`. |
-| `human_slug` | `SLEEP_HUMAN_SLUG` | `human_` | Follows the environment in a person's login role, such as `zzz_dev_human_alice`. |
-| `service_account_slug` | `SLEEP_SERVICE_ACCOUNT_SLUG` | `serviceacc_` | Follows the environment in a program's login role, such as `zzz_dev_serviceacc_pipeline`. |
-| `postgres_version` | `SLEEP_POSTGRES_VERSION` | `18` | The major version of the PostgreSQL cluster. Only 18 is supported. |
-| `allow_public` | `SLEEP_ALLOW_PUBLIC` | `true` | Whether anything may be [granted to PUBLIC](docs/public-schemas.md). When `false`, a public grant is refused. |
+| `role_prefix` | `ZZZ_ROLE_PREFIX` | `zzz_` | Starts the name of every role, such as `zzz_dev_analyst`. |
+| `environment_slug` | `ZZZ_ENVIRONMENT_SLUG` | `dev_` | Follows the prefix in every role name, such as `zzz_dev_analyst`. |
+| `human_slug` | `ZZZ_HUMAN_SLUG` | `human_` | Follows the environment in a person's login role, such as `zzz_dev_human_alice`. |
+| `service_account_slug` | `ZZZ_SERVICE_ACCOUNT_SLUG` | `serviceacc_` | Follows the environment in a program's login role, such as `zzz_dev_serviceacc_pipeline`. |
+| `postgres_version` | `ZZZ_POSTGRES_VERSION` | `18` | The major version of the PostgreSQL cluster. Only 18 is supported. |
+| `allow_public` | `ZZZ_ALLOW_PUBLIC` | `true` | Whether anything may be [granted to PUBLIC](docs/public-schemas.md). When `false`, a public grant is refused. |
 | `debug` | `ZZZ_DEBUG` | `False` | Whether [logging](docs/logging.md) shows everything that happens, and not only the main events. |
 | `debug_read` | `ZZZ_DEBUG_READ` | `False` | The same as `debug`, for the read step only. |
 | `debug_plan` | `ZZZ_DEBUG_PLAN` | `False` | The same as `debug`, for the plan step only. |

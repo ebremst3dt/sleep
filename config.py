@@ -24,37 +24,37 @@ class Config:
     """
 
     # Starts every role name, such as zzz_dev_analyst. PostgreSQL does not tell kinds of
-    # role apart, so the name carries it. SLEEP_ROLE_PREFIX, or "zzz_".
+    # role apart, so the name carries it. ZZZ_ROLE_PREFIX, or "zzz_".
     role_prefix: str = field(
-        default_factory=partial(os.environ.get, "SLEEP_ROLE_PREFIX", "zzz_")
+        default_factory=partial(os.environ.get, "ZZZ_ROLE_PREFIX", "zzz_")
     )
     # Follows the prefix in every role name, such as zzz_dev_analyst, so that several
-    # environments can share one cluster. SLEEP_ENVIRONMENT_SLUG, or "dev_".
+    # environments can share one cluster. ZZZ_ENVIRONMENT_SLUG, or "dev_".
     environment_slug: str = field(
-        default_factory=partial(os.environ.get, "SLEEP_ENVIRONMENT_SLUG", "dev_")
+        default_factory=partial(os.environ.get, "ZZZ_ENVIRONMENT_SLUG", "dev_")
     )
     # Follows the environment in a person's login role, such as zzz_dev_human_alice.
-    # SLEEP_HUMAN_SLUG, or "human_".
+    # ZZZ_HUMAN_SLUG, or "human_".
     human_slug: str = field(
-        default_factory=partial(os.environ.get, "SLEEP_HUMAN_SLUG", "human_")
+        default_factory=partial(os.environ.get, "ZZZ_HUMAN_SLUG", "human_")
     )
     # Follows the environment in a program's login role, such as zzz_dev_serviceacc_pipeline.
-    # SLEEP_SERVICE_ACCOUNT_SLUG, or "serviceacc_".
+    # ZZZ_SERVICE_ACCOUNT_SLUG, or "serviceacc_".
     service_account_slug: str = field(
         default_factory=partial(
-            os.environ.get, "SLEEP_SERVICE_ACCOUNT_SLUG", "serviceacc_"
+            os.environ.get, "ZZZ_SERVICE_ACCOUNT_SLUG", "serviceacc_"
         )
     )
     # The major version of the PostgreSQL cluster, which decides the queries that
-    # read its state. SLEEP_POSTGRES_VERSION, or 18.
+    # read its state. ZZZ_POSTGRES_VERSION, or 18.
     postgres_version: int = field(
-        default_factory=partial(_environment_int, "SLEEP_POSTGRES_VERSION", 18)
+        default_factory=partial(_environment_int, "ZZZ_POSTGRES_VERSION", 18)
     )
     # Whether anything may be granted to PUBLIC, PostgreSQL's word for every role.
     # When False, a Cluster refuses a grant with public=True.
-    # SLEEP_ALLOW_PUBLIC ("true" or "false"), or True.
+    # ZZZ_ALLOW_PUBLIC ("true" or "false"), or True.
     allow_public: bool = field(
-        default_factory=partial(_environment_bool, "SLEEP_ALLOW_PUBLIC", True)
+        default_factory=partial(_environment_bool, "ZZZ_ALLOW_PUBLIC", True)
     )
     # Whether setup_logging shows everything that happens, at the DEBUG level, and
     # not only INFO and above. ZZZ_DEBUG ("True" or "False"), or False.

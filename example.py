@@ -36,7 +36,7 @@ from visualization.access import access_tree, highest_role_type
 CATALOG = "warehouse"
 SCHEMAS = ("raw", "marts", "finance")
 
-# Unless the SLEEP_ environment variables say otherwise, every role starts with
+# Unless the ZZZ_ environment variables say otherwise, every role starts with
 # zzz_dev_, and a role that can log in continues with human_ or serviceacc_.
 CONFIG = Config()
 NAMES = RoleNames(CONFIG)

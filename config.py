@@ -4,6 +4,7 @@ from functools import partial
 import os
 from postgres.role import RoleName
 from reconcile.reading.versions import QUERIES_BY_VERSION
+from validation import require_pulse_minutes
 
 
 def _environment_int(name: str, default: int) -> int:
@@ -74,6 +75,24 @@ class Config:
     create_schemas: bool = field(
         default_factory=partial(_environment_bool, "ZZZ_CREATE_SCHEMAS", False)
     )
+    # The name of the platform: the clusters that one running app manages. A cluster
+    # in the store belongs to one platform, and the app only sees its own.
+    # ZZZ_PLATFORM_NAME, or "sleep".
+    platform_name: str = field(
+        default_factory=partial(os.environ.get, "ZZZ_PLATFORM_NAME", "sleep")
+    )
+    # The schema that the store's tables are in: see store.tables. ZZZ_STORE_SCHEMA, or
+    # "zzz_store".
+    store_schema: str = field(
+        default_factory=partial(os.environ.get, "ZZZ_STORE_SCHEMA", "zzz_store")
+    )
+    # How many minutes pass between two pulses of a cluster, for a cluster that is
+    # new in the store: see api.loop. Each cluster then has its own. At least 5, and
+    # at most 1440, which is once a day. 0 = a new cluster starts with its timer
+    # off. ZZZ_PULSE_MINUTES, or 10.
+    pulse_minutes: int = field(
+        default_factory=partial(_environment_int, "ZZZ_PULSE_MINUTES", 10)
+    )
     # Whether setup_logging shows everything that happens, at the DEBUG level, and
     # not only INFO and above. ZZZ_DEBUG ("True" or "False"), or False.
     debug: bool = field(default_factory=partial(_environment_bool, "ZZZ_DEBUG", False))
@@ -91,6 +110,10 @@ class Config:
     )
 
     def __post_init__(self) -> None:
+        if not self.platform_name:
+            raise ValueError("platform_name cannot be empty")
+        if self.pulse_minutes != 0:
+            require_pulse_minutes(self.pulse_minutes)
         if self.postgres_version not in QUERIES_BY_VERSION:
             supported = ", ".join(str(version) for version in QUERIES_BY_VERSION)
             raise ValueError(

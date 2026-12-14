@@ -9,7 +9,7 @@ Messages go to stderr.
 
 ```text
 [20261209 10:15:02] INFO reconcile.reading.read read.py:112: read 14 role(s) that start with zzz_dev_ in catalog warehouse
-[20261209 10:15:02] WARNING reconcile.planning.plan plan.py:202: schema marts does not exist yet, so its grants were not planned
+[20261209 10:15:02] WARNING reconcile.planning.plan plan.py:233: schema marts does not exist yet, so its grants were not planned
 ```
 
 Each line names the module and the file and line the message comes from.

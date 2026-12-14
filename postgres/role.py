@@ -31,6 +31,16 @@ class RoleName(str):
 
     __slots__ = ()
 
+    @classmethod
+    def __get_pydantic_core_schema__(cls, source: object, handler: object) -> object:
+        """Lets pydantic, which the API uses, read and write a RoleName as a string.
+        pydantic is only imported when it asks."""
+        from pydantic_core import core_schema
+
+        return core_schema.no_info_after_validator_function(
+            cls, core_schema.str_schema()
+        )
+
 
 def require_role_name(name: object) -> None:
     """Raises unless name is a RoleName that follows this library's rule for the

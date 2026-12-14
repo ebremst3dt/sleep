@@ -1,5 +1,6 @@
 from __future__ import annotations
 from dataclasses import dataclass
+from enum import StrEnum
 import logging
 from logs import Colour, coloured
 from postgres.cluster import Cluster
@@ -40,6 +41,36 @@ logger = logging.getLogger(__name__)
 
 _ADDITIONS = (CreateRole, AddMembership, CreateSchema, GrantPrivileges)
 _REMOVALS = (RevokePrivileges, LockOutRole, RemoveMembership, DropRole)
+
+
+class ChangeKind(StrEnum):
+    """No PostgreSQL equivalent: what a change does to the cluster. The value is what
+    the change starts with in a plan's text."""
+
+    ADD = "+"  # CREATE and GRANT
+    REMOVE = "-"  # REVOKE, DROP and ALTER ROLE ... NOLOGIN
+    ALTER = "~"  # ALTER and COMMENT, for a role that stays
+
+
+def change_kind(change: Change) -> ChangeKind:
+    if isinstance(change, _ADDITIONS):
+        return ChangeKind.ADD
+    if isinstance(change, _REMOVALS):
+        return ChangeKind.REMOVE
+    return ChangeKind.ALTER
+
+
+def is_in_catalog(change: Change) -> bool:
+    """Whether the change is to a catalog, and not to the cluster's roles and
+    memberships."""
+    return isinstance(change, CreateSchema | GrantPrivileges | RevokePrivileges)
+
+
+_CHANGE_COLOUR = {
+    ChangeKind.ADD: Colour.GREEN,
+    ChangeKind.REMOVE: Colour.RED,
+    ChangeKind.ALTER: Colour.LIGHT_GREEN,
+}
 
 
 @dataclass(frozen=True)
@@ -281,19 +312,11 @@ class Plan:
                 orphaned = orphaned_by_name.pop(RoleName(change.name))
                 in_cluster += _orphaned_rows(change.description, orphaned, colour)
                 continue
-            in_catalog = isinstance(
-                change, CreateSchema | GrantPrivileges | RevokePrivileges
-            )
+            in_catalog = is_in_catalog(change)
             indent = "    " if in_catalog else "  "
-            if isinstance(change, _ADDITIONS):
-                line = f"{indent}+ {change.description}"
-                line = coloured(line, Colour.GREEN) if colour else line
-            elif isinstance(change, _REMOVALS):
-                line = f"{indent}- {change.description}"
-                line = coloured(line, Colour.RED) if colour else line
-            else:
-                line = f"{indent}~ {change.description}"
-                line = coloured(line, Colour.LIGHT_GREEN) if colour else line
+            kind = change_kind(change)
+            line = f"{indent}{kind} {change.description}"
+            line = coloured(line, _CHANGE_COLOUR[kind]) if colour else line
             if in_catalog:
                 in_catalogs[self.catalog].append(line)
             else:

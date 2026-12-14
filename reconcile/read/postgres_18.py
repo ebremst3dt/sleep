@@ -11,19 +11,10 @@ are not grants to add or take back.
 
 from __future__ import annotations
 
-# pg_authid, which only a superuser can read, for the environment's roles:
-# (rolname, rolpassword).
-PASSWORDS = """
-    SELECT
-        rolname,
-        rolpassword
-    FROM pg_authid
-    WHERE starts_with(rolname, %(prefix)s)
-"""
-
 # pg_roles with two flags from pg_shdepend, for the environment's roles: (rolname,
 # rolsuper, rolinherit, rolcreaterole, rolcreatedb, rolcanlogin, rolreplication,
 # rolbypassrls, rolconnlimit, rolvaliduntil as seconds since 1970 or NULL for never,
+# comment or NULL, rolconfig as an array of name=value or NULL,
 # owns objects in any catalog, is used in a catalog other than the connected one).
 ROLES = """
     SELECT
@@ -41,6 +32,8 @@ ROLES = """
             WHEN role.rolvaliduntil = 'infinity' THEN NULL
             ELSE extract(epoch FROM role.rolvaliduntil)::float8
         END,
+        shobj_description(role.oid, 'pg_authid'),
+        role.rolconfig,
         EXISTS (
             SELECT
             FROM pg_shdepend AS dependency

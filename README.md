@@ -17,6 +17,8 @@ config = Config(
     service_account_slug="serviceacc_",
     postgres_version=18,
     allow_public=True,
+    compare_role_comments=False,
+    compare_role_settings=False,
     debug=False,
     debug_read=False,
     debug_plan=False,
@@ -32,6 +34,8 @@ config = Config(
 | `service_account_slug` | `ZZZ_SERVICE_ACCOUNT_SLUG` | `serviceacc_` | Follows the environment in a program's login role, such as `zzz_dev_serviceacc_pipeline`. |
 | `postgres_version` | `ZZZ_POSTGRES_VERSION` | `18` | The major version of the PostgreSQL cluster. Only 18 is supported. |
 | `allow_public` | `ZZZ_ALLOW_PUBLIC` | `true` | Whether anything may be [granted to PUBLIC](docs/public-schemas.md). When `false`, a public grant is refused. |
+| `compare_role_comments` | `ZZZ_COMPARE_ROLE_COMMENTS` | `False` | Whether a [plan](docs/reconcile.md) compares the comment of a role that already exists, and sets it when it differs. When `False`, a comment is only set when the role is created. |
+| `compare_role_settings` | `ZZZ_COMPARE_ROLE_SETTINGS` | `False` | The same as `compare_role_comments`, for a role's settings. |
 | `debug` | `ZZZ_DEBUG` | `False` | Whether [logging](docs/logging.md) shows everything that happens, and not only the main events. |
 | `debug_read` | `ZZZ_DEBUG_READ` | `False` | The same as `debug`, for the read step only. |
 | `debug_plan` | `ZZZ_DEBUG_PLAN` | `False` | The same as `debug`, for the plan step only. |

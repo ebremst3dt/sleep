@@ -1,10 +1,16 @@
 # Granters
 
-In the [role diagram](roles.md), a dotted arrow is `admin_of`: the role may decide who is a member of the role it
-points at, but gets none of its access.
+In the [role diagram](roles.md), a dotted arrow is an entry in the cluster's
+`membership_admins`: the role may decide who is a member of the role it points at,
+but gets none of its access.
 
 ```python
-Role(NAMES.human("dana"), login=True, admin_of=(read("finance"), write("finance")))
+Cluster(
+    roles=(Role(NAMES.human("dana"), login=True), ...),
+    membership_admins={
+        NAMES.human("dana"): (read("finance"), write("finance")),
+    },
+)
 ```
 
 So `zzz_dev_human_dana` decides who reads and writes finance, cannot read it, and has no
@@ -23,14 +29,15 @@ cluster.revoke_membership_statement(granter, alice, read("finance"))
 Both refuse a granter that is not an admin of the role. Granting is also refused
 when the granter would get the access out of it: to itself, or to a role it is a
 member of. The cluster also rejects a role declared as both an admin and a member of
-the same role, directly or through other roles.
+the same role, directly or through other roles, and an admin that is not one of its
+declared roles.
 
 There are three kinds of account, from most to least powerful:
 
 | Account | Set up by | Can do in PostgreSQL |
 | --- | --- | --- |
 | The application's account | a superuser, once: `CREATE ROLE ... LOGIN CREATEROLE` and `GRANT CREATE ON DATABASE ... WITH GRANT OPTION` | create roles, set passwords, change members of the roles it created |
-| Granter | the application, with `admin_of` | nothing extra; it decides through the application |
+| Granter | the application, with `membership_admins` | nothing extra; it decides through the application |
 | Reader, writer, creator | the application, with `member_of` | read, write, or create schemas |
 
 Turn on statement logging for the application's account only (a superuser runs

@@ -4,10 +4,10 @@ from collections.abc import Iterable
 from typing import Annotated
 from postgres.constants import PostgresConstants
 
-# The n in CONNECTION LIMIT n. Python cannot express "greater than zero" in a type, so
-# this alias states the intent and postgres_connection_limit enforces it when the
-# object is built.
-PositiveInt = Annotated[int, "greater than zero"]
+# The n in CONNECTION LIMIT n, where 0 allows no connections at all. Python cannot
+# express "zero or more" in a type, so this alias states the intent and
+# postgres_connection_limit enforces it when the object is built.
+NonNegativeInt = Annotated[int, "zero or more"]
 
 
 def require_unique_names(kind: str, names: Iterable[str]) -> None:
@@ -16,7 +16,7 @@ def require_unique_names(kind: str, names: Iterable[str]) -> None:
         raise ValueError(f"duplicate {kind} names: {', '.join(duplicates)}")
 
 
-def postgres_connection_limit(unlimited: bool, limit: PositiveInt | None) -> int:
+def postgres_connection_limit(unlimited: bool, limit: NonNegativeInt | None) -> int:
     """Returns the value PostgreSQL expects, which writes "unlimited" as -1."""
     if unlimited:
         if limit is not None:
@@ -28,6 +28,6 @@ def postgres_connection_limit(unlimited: bool, limit: PositiveInt | None) -> int
         raise ValueError(
             "unlimited_connections is False, so connection_limit must be set"
         )
-    if limit < 1:
-        raise ValueError(f"connection_limit must be a positive integer, got {limit}")
+    if limit < 0:
+        raise ValueError(f"connection_limit must be zero or more, got {limit}")
     return limit

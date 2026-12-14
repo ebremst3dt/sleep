@@ -1,9 +1,10 @@
 from __future__ import annotations
+from collections.abc import Iterable
 from dataclasses import dataclass
 from enum import StrEnum
 from psycopg import sql
 from postgres.constants import PostgresConstants
-from postgres.role import RoleName
+from postgres.role import RoleName, require_role_name
 
 
 class TablePrivilege(StrEnum):
@@ -53,6 +54,13 @@ def require_grantee(grantee: RoleName | None, public: bool) -> None:
         raise ValueError("grant needs a grantee, or public=True")
     if grantee is not None and grantee.lower() == PostgresConstants.PUBLIC:
         raise ValueError("PUBLIC is not a role; use public=True")
+
+
+def require_declared_grantees(grantees: Iterable[RoleName | None]) -> None:
+    """Raises unless every grantee is PUBLIC or passes require_role_name."""
+    for grantee in grantees:
+        if grantee is not None:
+            require_role_name(grantee)
 
 
 def grantee_sql(grantee: RoleName | None) -> sql.Composable:

@@ -56,6 +56,18 @@ class Config:
     allow_public: bool = field(
         default_factory=partial(_environment_bool, "ZZZ_ALLOW_PUBLIC", True)
     )
+    # Whether a plan compares the comment of a role that already exists with the
+    # declared one, and sets it when they differ. When False, a comment is only set
+    # when the role is created. ZZZ_COMPARE_ROLE_COMMENTS ("True" or "False"), or
+    # False.
+    compare_role_comments: bool = field(
+        default_factory=partial(_environment_bool, "ZZZ_COMPARE_ROLE_COMMENTS", False)
+    )
+    # The same as compare_role_comments, for a role's settings (ALTER ROLE ... SET).
+    # ZZZ_COMPARE_ROLE_SETTINGS, or False.
+    compare_role_settings: bool = field(
+        default_factory=partial(_environment_bool, "ZZZ_COMPARE_ROLE_SETTINGS", False)
+    )
     # Whether setup_logging shows everything that happens, at the DEBUG level, and
     # not only INFO and above. ZZZ_DEBUG ("True" or "False"), or False.
     debug: bool = field(default_factory=partial(_environment_bool, "ZZZ_DEBUG", False))

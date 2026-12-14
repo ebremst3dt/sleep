@@ -1,11 +1,11 @@
 from __future__ import annotations
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from graphlib import CycleError, TopologicalSorter
 import psycopg
 from psycopg import sql
 from config import Config
 from postgres.catalog import Catalog
-from postgres.role import Role, RoleName
+from postgres.role import Role, RoleName, require_role_name
 from role_names import RoleNames
 from validation import require_unique_names
 
@@ -23,19 +23,32 @@ class Cluster:
     connection: psycopg.Connection
     roles: tuple[Role, ...] = ()  # pg_roles
     catalogs: tuple[Catalog, ...] = ()  # pg_database
+    # No PostgreSQL equivalent. For a role, the roles it may decide the members of
+    # without getting their access itself: the application checks it and runs the
+    # change as its own account. See grant_membership_statement.
+    membership_admins: dict[RoleName, tuple[RoleName, ...]] = field(
+        default_factory=dict
+    )
 
     def __post_init__(self) -> None:
         require_unique_names("role", (role.name for role in self.roles))
         require_unique_names("catalog", (catalog.name for catalog in self.catalogs))
+        self._require_role_names()
         self._require_configured_names()
         self._require_no_public_grant()
         self._require_no_membership_cycle()
+        self._require_declared_admins()
         self._require_no_admin_with_access()
 
     def _require_configured_names(self) -> None:
         names = RoleNames(self.config)
         for role in self.roles:
             names.require(role.name, role.login)
+
+    def _require_role_names(self) -> None:
+        for role in self.roles:
+            for name in (role.name, *role.member_of):
+                require_role_name(name)
 
     def _require_no_public_grant(self) -> None:
         if self.config.allow_public:
@@ -52,13 +65,21 @@ class Cluster:
             cycle = " -> ".join(error.args[1])
             raise ValueError(f"role membership is circular: {cycle}") from error
 
+    def _require_declared_admins(self) -> None:
+        for admin, administered in self.membership_admins.items():
+            for name in (admin, *administered):
+                require_role_name(name)
+            self._get_role(admin)
+
     def _require_no_admin_with_access(self) -> None:
-        for role in self.roles:
-            both = sorted(self.effective_roles(role.name) & set(role.admin_of))
+        """Also covers a role that is directly a member of a role it is an admin
+        of."""
+        for admin, administered in self.membership_admins.items():
+            both = sorted(self.effective_roles(admin) & set(administered))
             if not both:
                 continue
             raise ValueError(
-                f"role {role.name!r} is an admin of roles it also has the access "
+                f"role {admin!r} is an admin of roles it also has the access "
                 f"of: {', '.join(both)}"
             )
 
@@ -106,7 +127,8 @@ class Cluster:
         )
 
     def _require_admin(self, granter: RoleName, role: RoleName) -> None:
-        if role not in self._get_role(granter).admin_of:
+        self._get_role(granter)
+        if role not in self.membership_admins.get(granter, ()):
             raise ValueError(f"role {granter!r} is not an admin of {role!r}")
 
     def _get_role(self, name: RoleName) -> Role:
@@ -115,20 +137,24 @@ class Cluster:
                 return role
         raise ValueError(f"unknown role {name!r}")
 
-    def create_role_statements(self) -> list[sql.Composed]:
-        """Roles come after the roles they are a member of."""
+    def roles_in_creation_order(self) -> list[Role]:
+        """A role comes after the roles it is a member of. A role that is only named
+        as a parent, and is not one of this cluster's roles, is left out: it must
+        exist already, for example a role that another cluster declaration makes."""
         by_name = {role.name: role for role in self.roles}
-        # Roles named but not defined here are assumed to exist already.
         order = TopologicalSorter(
             {
                 role.name: [name for name in role.member_of if name in by_name]
                 for role in self.roles
             }
         ).static_order()
+        return [by_name[name] for name in order]
+
+    def create_role_statements(self) -> list[sql.Composed]:
         return [
             statement
-            for name in order
-            for statement in by_name[name].create_statements()
+            for role in self.roles_in_creation_order()
+            for statement in role.create_statements()
         ]
 
     def create_catalog_statements(self) -> list[sql.Composed]:

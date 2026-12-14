@@ -75,9 +75,11 @@ Role(ANALYST, member_of=(EMPLOYEE, read("finance")))
 Role(NAMES.human("alice"), login=True, member_of=(SENIOR_ANALYST, read("raw")))
 ```
 
-Role names are never plain strings. A `RoleName` only accepts lowercase letters,
-digits and underscores, starting with a letter and at most 63 bytes long, and `Role`
-refuses anything that is not one.
+Role names are never plain strings: `Role` refuses anything that is not a
+`RoleName`. A declared name may only have lowercase letters, digits and underscores,
+starting with a letter and at most 63 bytes long. `RoleNames` checks that when it
+builds a name, and `Cluster`, `Catalog` and `Schema` check it for every name they are
+given, with `require_role_name`.
 
 How names are built comes from the [configuration](../README.md#configuration). The config is
 given once, to a `RoleNames` object that builds every name, and to the cluster,

@@ -4,11 +4,11 @@ from enum import StrEnum
 from typing import LiteralString
 from psycopg import sql
 from columns import column
-from postgres.grants import grantee_sql, require_grantee
-from postgres.role import RoleName
+from postgres.grants import grantee_sql, require_declared_grantees, require_grantee
+from postgres.role import RoleName, require_role_name
 from postgres.schema import Schema, SchemaGrants
 from validation import (
-    PositiveInt,
+    NonNegativeInt,
     postgres_connection_limit,
     require_unique_names,
 )
@@ -75,7 +75,7 @@ class Catalog:
     # CONNECTION LIMIT -1, which is how PostgreSQL writes "no limit".
     unlimited_connections: bool = True
     # CONNECTION LIMIT n: how many connections the catalog accepts at once.
-    connection_limit: PositiveInt | None = field(
+    connection_limit: NonNegativeInt | None = field(
         default=None, metadata=column("datconnlimit")
     )
     # ALLOW_CONNECTIONS: when false, nobody can connect to the catalog.
@@ -96,6 +96,9 @@ class Catalog:
             "schema grants", (grants.schema for grants in self.schema_grants)
         )
         postgres_connection_limit(self.unlimited_connections, self.connection_limit)
+        require_declared_grantees(grant.grantee for grant in self.grants)
+        if self.owner is not None:
+            require_role_name(self.owner)
 
     def require_no_public_grant(self) -> None:
         if any(grant.public for grant in self.grants):

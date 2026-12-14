@@ -2,12 +2,13 @@ from __future__ import annotations
 from collections.abc import Collection
 from dataclasses import dataclass, field
 from datetime import datetime
+from enum import StrEnum
 import re
 from typing import LiteralString
 from psycopg import sql
 from columns import column
 from postgres.constants import PostgresConstants
-from validation import PositiveInt, postgres_connection_limit
+from validation import NonNegativeInt, postgres_connection_limit
 
 
 # This library's own rule, stricter than PostgreSQL, which accepts anything inside
@@ -19,27 +20,49 @@ class RoleName(str):
     """rolname in pg_roles: the identifier a role is created and granted to by.
 
     A plain str is not accepted where a RoleName is expected, so a role name is
-    always built on purpose and checked here once. Only lowercase letters, digits
-    and underscores are allowed, starting with a letter: stricter than PostgreSQL,
-    which accepts anything inside double quotes.
+    always built on purpose. Any name is accepted here, because a name read from the
+    cluster can be anything PostgreSQL allows; what is declared is checked with
+    require_role_name. It is always written inside double quotes.
     """
 
     __slots__ = ()
 
-    def __new__(cls, name: str) -> RoleName:
-        if not _ALLOWED.fullmatch(name):
-            raise ValueError(
-                f"role name {name!r} must start with a lowercase letter and contain "
-                "only lowercase letters, digits and underscores"
-            )
-        limit = PostgresConstants.MAX_IDENTIFIER_BYTES
-        if len(name.encode()) > limit:
-            raise ValueError(f"role name {name!r} is longer than {limit} bytes")
-        if name == PostgresConstants.PUBLIC or name.startswith(
-            PostgresConstants.RESERVED_ROLE_PREFIX
-        ):
-            raise ValueError(f"role name {name!r} is reserved by PostgreSQL")
-        return super().__new__(cls, name)
+
+def require_role_name(name: object) -> None:
+    """Raises unless name is a RoleName that follows this library's rule for the
+    roles it declares: only lowercase letters, digits and underscores, starting with
+    a letter, and not a name PostgreSQL reserves. That is stricter than PostgreSQL,
+    which accepts anything inside double quotes."""
+    if not isinstance(name, RoleName):
+        raise TypeError(f"role name {name!r} must be a RoleName, not a str")
+    if not _ALLOWED.fullmatch(name):
+        raise ValueError(
+            f"role name {name!r} must start with a lowercase letter and contain "
+            "only lowercase letters, digits and underscores"
+        )
+    limit = PostgresConstants.MAX_IDENTIFIER_BYTES
+    if len(name.encode()) > limit:
+        raise ValueError(f"role name {name!r} is longer than {limit} bytes")
+    if name == PostgresConstants.PUBLIC or name.startswith(
+        PostgresConstants.RESERVED_ROLE_PREFIX
+    ):
+        raise ValueError(f"role name {name!r} is reserved by PostgreSQL")
+
+
+class RoleAttribute(StrEnum):
+    """The options after WITH in CREATE ROLE and ALTER ROLE that this library sets.
+    Each value is the name of the Role field the option is written from."""
+
+    SUPERUSER = "superuser"  # SUPERUSER / NOSUPERUSER
+    INHERIT = "inherit"  # INHERIT / NOINHERIT
+    CREATE_ROLE = "create_role"  # CREATEROLE / NOCREATEROLE
+    CREATE_CATALOG = "create_catalog"  # CREATEDB / NOCREATEDB
+    LOGIN = "login"  # LOGIN / NOLOGIN
+    REPLICATION = "replication"  # REPLICATION / NOREPLICATION
+    BYPASS_RLS = "bypass_rls"  # BYPASSRLS / NOBYPASSRLS
+    CONNECTION_LIMIT = "connection_limit"  # CONNECTION LIMIT
+    VALID_UNTIL = "valid_until"  # VALID UNTIL
+    HASHED_PASSWORD = "hashed_password"  # PASSWORD
 
 
 @dataclass(frozen=True)
@@ -47,6 +70,10 @@ class Role:
     """CREATE ROLE: a user, a service account and a group are all roles.
 
     Defaults match what CREATE ROLE gives you when no options are specified.
+
+    Used both for a role that is declared and for one read from the cluster: see
+    reconcile.state.ClusterState. One that was read never has a password, which is
+    not read.
 
     Field metadata names the matching column in pg_roles; see postgres_columns().
     """
@@ -73,7 +100,7 @@ class Role:
     # CONNECTION LIMIT -1, which is how PostgreSQL writes "no limit".
     unlimited_connections: bool = True
     # CONNECTION LIMIT n: how many connections the role may have open at once.
-    connection_limit: PositiveInt | None = field(
+    connection_limit: NonNegativeInt | None = field(
         default=None, metadata=column("rolconnlimit")
     )
     # PASSWORD '...'. A SCRAM-SHA-256 hash, never plain text; see
@@ -88,24 +115,19 @@ class Role:
         default_factory=dict, metadata=column("rolconfig")
     )
     # IN ROLE in CREATE ROLE, or GRANT role TO this role afterwards; stored in
-    # pg_auth_members. The role gets everything these roles have.
+    # pg_auth_members. The role gets everything these roles have. A role read from
+    # the cluster can be a member of any role, such as pg_monitor; a Cluster only
+    # accepts declared roles whose parents pass require_role_name.
     member_of: tuple[RoleName, ...] = ()
-    # No PostgreSQL equivalent. Roles this role may decide the members of, without
-    # getting their access itself: the application checks it and runs the change as
-    # its own account. See Cluster.grant_membership_statement.
-    admin_of: tuple[RoleName, ...] = ()
     comment: str | None = None  # COMMENT ON ROLE
 
     def __post_init__(self) -> None:
         postgres_connection_limit(self.unlimited_connections, self.connection_limit)
-        for name in (self.name, *self.member_of, *self.admin_of):
+        # Only that they are RoleNames: a role read from the cluster can have any
+        # name. A Cluster checks the names of declared roles with require_role_name.
+        for name in (self.name, *self.member_of):
             if not isinstance(name, RoleName):
                 raise TypeError(f"role name {name!r} must be a RoleName, not a str")
-        both = sorted(set(self.member_of) & set(self.admin_of))
-        if both:
-            raise ValueError(
-                f"role {self.name!r} is both a member and an admin of: {', '.join(both)}"
-            )
         hashed = self.hashed_password
         if hashed is not None and not hashed.startswith(PostgresConstants.SCRAM_PREFIX):
             raise ValueError(
@@ -118,9 +140,9 @@ class Role:
             self.unlimited_connections, self.connection_limit
         )
 
-    def attribute_options(self) -> dict[str, sql.Composable]:
+    def attribute_options(self) -> dict[RoleAttribute, sql.Composable]:
         """Each role attribute as the option that sets it in CREATE ROLE and ALTER
-        ROLE, keyed by the field it comes from."""
+        ROLE. The password is left out when the role has none."""
 
         def flag(on: bool, word: LiteralString) -> sql.SQL:
             return sql.SQL(word if on else f"NO{word}")
@@ -130,36 +152,40 @@ class Role:
         valid_until = (
             self.valid_until.isoformat() if self.valid_until is not None else "infinity"
         )
-        options: dict[str, sql.Composable] = {
-            "superuser": flag(self.superuser, "SUPERUSER"),
-            "inherit": flag(self.inherit, "INHERIT"),
-            "create_role": flag(self.create_role, "CREATEROLE"),
-            "create_catalog": flag(self.create_catalog, "CREATEDB"),
-            "login": flag(self.login, "LOGIN"),
-            "replication": flag(self.replication, "REPLICATION"),
-            "bypass_rls": flag(self.bypass_rls, "BYPASSRLS"),
-            "connection_limit": sql.SQL("CONNECTION LIMIT {}").format(
+        options: dict[RoleAttribute, sql.Composable] = {
+            RoleAttribute.SUPERUSER: flag(self.superuser, "SUPERUSER"),
+            RoleAttribute.INHERIT: flag(self.inherit, "INHERIT"),
+            RoleAttribute.CREATE_ROLE: flag(self.create_role, "CREATEROLE"),
+            RoleAttribute.CREATE_CATALOG: flag(self.create_catalog, "CREATEDB"),
+            RoleAttribute.LOGIN: flag(self.login, "LOGIN"),
+            RoleAttribute.REPLICATION: flag(self.replication, "REPLICATION"),
+            RoleAttribute.BYPASS_RLS: flag(self.bypass_rls, "BYPASSRLS"),
+            RoleAttribute.CONNECTION_LIMIT: sql.SQL("CONNECTION LIMIT {}").format(
                 sql.Literal(self.postgres_connection_limit())
             ),
-            "valid_until": sql.SQL("VALID UNTIL {}").format(sql.Literal(valid_until)),
+            RoleAttribute.VALID_UNTIL: sql.SQL("VALID UNTIL {}").format(
+                sql.Literal(valid_until)
+            ),
         }
         if self.hashed_password is not None:
             hashed = sql.Literal(self.hashed_password)
-            options["hashed_password"] = sql.SQL("PASSWORD {}").format(hashed)
+            options[RoleAttribute.HASHED_PASSWORD] = sql.SQL("PASSWORD {}").format(
+                hashed
+            )
         return options
 
-    def alter_statement(self, fields: Collection[str]) -> sql.Composed:
-        """ALTER ROLE for the named fields only, for a role that already exists."""
+    def alter_statement(self, attributes: Collection[RoleAttribute]) -> sql.Composed:
+        """ALTER ROLE for these attributes only, for a role that already exists."""
         options = self.attribute_options()
         return sql.SQL("ALTER ROLE {} WITH {};").format(
             sql.Identifier(self.name),
-            sql.SQL(" ").join(options[name] for name in fields),
+            sql.SQL(" ").join(options[attribute] for attribute in attributes),
         )
 
     def create_statements(self) -> list[sql.Composed]:
         attributes = self.attribute_options()
         if self.valid_until is None:
-            del attributes["valid_until"]
+            del attributes[RoleAttribute.VALID_UNTIL]
         options = list(attributes.values())
         if self.member_of:
             roles = sql.SQL(", ").join(sql.Identifier(r) for r in self.member_of)
@@ -171,22 +197,33 @@ class Role:
                 identifier, sql.SQL(" ").join(options)
             )
         ]
+        statements += self.setting_statements(self.config)
+        if self.comment is not None:
+            statements.append(self.comment_statement())
+        return statements
+
+    def setting_statements(self, names: Collection[str]) -> list[sql.Composed]:
+        """ALTER ROLE ... SET for the named settings of config, in its order."""
+        statements: list[sql.Composed] = []
         for key, value in self.config.items():
+            if key not in names:
+                continue
             values = (value,) if isinstance(value, str) else value
             statements.append(
                 sql.SQL("ALTER ROLE {} SET {} = {};").format(
-                    identifier,
+                    sql.Identifier(self.name),
                     sql.Identifier(*key.split(".")),
                     sql.SQL(", ").join(sql.Literal(v) for v in values),
                 )
             )
-        if self.comment is not None:
-            statements.append(
-                sql.SQL("COMMENT ON ROLE {} IS {};").format(
-                    identifier, sql.Literal(self.comment)
-                )
-            )
         return statements
+
+    def comment_statement(self) -> sql.Composed:
+        """COMMENT ON ROLE. Without a comment it removes the one the role has."""
+        comment = sql.SQL("NULL") if self.comment is None else sql.Literal(self.comment)
+        return sql.SQL("COMMENT ON ROLE {} IS {};").format(
+            sql.Identifier(self.name), comment
+        )
 
     def grant_membership_statements(self) -> list[sql.Composed]:
         """For a role that already exists; create_statements sets membership itself."""

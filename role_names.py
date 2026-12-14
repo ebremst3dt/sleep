@@ -2,7 +2,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import StrEnum
 from config import Config
-from postgres.role import RoleName
+from postgres.role import RoleName, require_role_name
 
 
 class RoleType(StrEnum):
@@ -27,15 +27,15 @@ class RoleNames:
 
     def human(self, name: str) -> RoleName:
         """The login role of a person, such as zzz_dev_human_alice."""
-        return RoleName(f"{self.prefix}{self.config.human_slug}{name}")
+        return self._checked(f"{self.prefix}{self.config.human_slug}{name}")
 
     def service_account(self, name: str) -> RoleName:
         """The login role of a program, such as zzz_dev_serviceacc_pipeline."""
-        return RoleName(f"{self.prefix}{self.config.service_account_slug}{name}")
+        return self._checked(f"{self.prefix}{self.config.service_account_slug}{name}")
 
     def group(self, name: str) -> RoleName:
         """A role that cannot log in, such as the team zzz_dev_analyst."""
-        role_name = RoleName(f"{self.prefix}{name}")
+        role_name = self._checked(f"{self.prefix}{name}")
         self.require(role_name, login=False)
         return role_name
 
@@ -48,6 +48,11 @@ class RoleNames:
         """The role that may create schemas in a catalog, such as
         zzz_dev_warehouse_create."""
         return self.group(f"{catalog}_create")
+
+    def _checked(self, name: str) -> RoleName:
+        role_name = RoleName(name)
+        require_role_name(role_name)
+        return role_name
 
     def require(self, name: RoleName, login: bool) -> None:
         """Raises unless the name is one built here for a role of its kind."""

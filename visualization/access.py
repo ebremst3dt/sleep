@@ -21,7 +21,7 @@ def access_tree(cluster: Cluster, role: RoleName) -> str:
     def lines(name: RoleName, prefix: str) -> list[str]:
         known = by_name.get(name)
         parents = known.member_of if known is not None else ()
-        administered = known.admin_of if known is not None else ()
+        administered = cluster.membership_admins.get(name, ())
         entries = [(parent, True) for parent in parents]
         entries += [(other, False) for other in administered]
         result: list[str] = []

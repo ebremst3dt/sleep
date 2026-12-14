@@ -1,46 +1,29 @@
 from __future__ import annotations
 from dataclasses import dataclass
-from postgres.catalog import CatalogPrivilege
-from postgres.grants import SequencePrivilege, TablePrivilege
-from postgres.schema import SchemaPrivilege
+from postgres.catalog import CatalogGrant
+from postgres.grants import SequenceGrant, TableGrant
+from postgres.role import Role, RoleName
+from postgres.schema import SchemaGrant
 
 
-@dataclass(frozen=True)
-class ExistingRole:
-    """One row of pg_roles, with the parts of pg_authid and pg_shdepend that
-    reconciling needs."""
+@dataclass(frozen=True, order=True)
+class RelationName:
+    """What tells one row of pg_class from another: a table, view or sequence is
+    named by its schema and its own name."""
 
-    superuser: bool  # rolsuper
-    inherit: bool  # rolinherit
-    create_role: bool  # rolcreaterole
-    create_catalog: bool  # rolcreatedb
-    login: bool  # rolcanlogin
-    replication: bool  # rolreplication
-    bypass_rls: bool  # rolbypassrls
-    connection_limit: int  # rolconnlimit, where -1 means no limit
-    # rolvaliduntil as seconds since 1970. None = never: NULL or 'infinity'.
-    valid_until: float | None
-    # rolpassword from pg_authid. None = no password, or it could not be read.
-    password: str | None
-    owns_objects: bool  # pg_shdepend says it owns something, in any catalog
-    # pg_shdepend says it holds privileges in a catalog other than the connected one.
-    used_in_other_catalogs: bool
+    schema: str  # nspname of the schema it is in
+    name: str  # relname
 
 
-@dataclass(frozen=True)
-class ExistingGrant[P]:
-    """One aclitem of an access control list such as relacl: a privilege someone
-    has, and what it is on."""
+@dataclass(frozen=True, order=True)
+class DefaultPrivilegesKey:
+    """What tells one row of pg_default_acl from another, for one kind of object:
+    ALTER DEFAULT PRIVILEGES FOR ROLE creator IN SCHEMA schema."""
 
-    grantee: str | None  # the role that has the privilege. None = PUBLIC.
-    privilege: P  # the privilege, such as TablePrivilege.SELECT
-    # nspname of the schema it is on or in. None = it is on the catalog.
-    schema_name: str | None = None
-    # relname of the table or sequence it is on. None = it is not on a single one.
-    relation_name: str | None = None
-    # defaclrole, for default privileges: the role whose future tables or sequences
-    # it applies to. None = it is not a default privilege.
-    creator: str | None = None
+    schema: str  # nspname of the schema it applies in
+    # defaclrole: the role whose future tables or sequences get the privileges. Any
+    # role, also one outside the environment.
+    creator: RoleName
 
 
 @dataclass(frozen=True)
@@ -48,9 +31,9 @@ class ClusterState:
     """What one environment's roles, and their privileges in the connected catalog,
     were at the moment they were read.
 
-    Only roles whose name starts with the role prefix and the environment are read,
-    with the memberships and privileges they hold, and the privileges PUBLIC holds.
-    Of every other role only the name is read.
+    Only roles whose name starts with the role prefix and the environment, and
+    passes require_role_name, are read, with the memberships and privileges they
+    hold, and the privileges PUBLIC holds. Of every other role only the name is read.
 
     The privileges an owner has on what it owns are left out: they come with
     ownership and are not grants to add or take back.
@@ -59,29 +42,42 @@ class ClusterState:
     # No PostgreSQL equivalent: what the role names of the environment that was read
     # start with, such as zzz_dev_.
     prefix: str
-    roles: dict[str, ExistingRole]  # pg_roles, by rolname: the environment's roles
-    # rolname of every role outside the environment, to tell whether a role that a
-    # declaration points at exists.
+    # Where the cluster was reached: the host of the connection, or the directory of
+    # its socket, and the port the cluster listens on.
+    host: str
+    port: int
+    # pg_roles, by rolname: the environment's roles. member_of is filled from
+    # pg_auth_members, without the memberships that only carry the ADMIN option.
+    roles: dict[RoleName, Role]
+    # pg_shdepend says the role owns something, in any catalog.
+    roles_owning_objects: frozenset[RoleName]
+    # pg_shdepend says the role holds privileges in a catalog other than the
+    # connected one.
+    roles_used_in_other_catalogs: frozenset[RoleName]
+    # rolname of every other role, to tell whether a role that a declaration points
+    # at exists: those outside the environment, and those in it whose name does
+    # not pass require_role_name.
     other_roles: frozenset[str]
-    # Only a superuser can read pg_authid. When False, every password is None.
-    passwords_readable: bool
-    # (member, role) pairs from pg_auth_members that give a member in the environment
-    # the role's access. Pairs that only carry the ADMIN option are left out.
-    memberships: frozenset[tuple[str, str]]
-    catalog: str  # current_database(): the catalog the privileges below belong to
-    catalog_privileges: frozenset[ExistingGrant[CatalogPrivilege]]  # datacl
+    catalog: str  # current_database(): the catalog the grants below are in
+    # A grant below is what one grantee holds on one object: the object is the key
+    # it is stored under, and the grant has every privilege the grantee holds on it.
+    # Whether a privilege may be granted on (WITH GRANT OPTION) is not read.
+    catalog_grants: tuple[CatalogGrant, ...]  # datacl of the catalog
     schemas: frozenset[str]  # nspname of every schema in the catalog
-    schema_privileges: frozenset[ExistingGrant[SchemaPrivilege]]  # nspacl
-    # (schema, name) of every table and view outside the system schemas: what
+    schema_grants: dict[str, tuple[SchemaGrant, ...]]  # nspacl, by schema
+    # Every table and view outside the system schemas: what
     # GRANT ... ON ALL TABLES IN SCHEMA covers.
-    tables: frozenset[tuple[str, str]]
-    # (schema, name) of every sequence outside the system schemas: what
+    tables: frozenset[RelationName]
+    # Every sequence outside the system schemas: what
     # GRANT ... ON ALL SEQUENCES IN SCHEMA covers.
-    sequences: frozenset[tuple[str, str]]
-    table_privileges: frozenset[ExistingGrant[TablePrivilege]]  # relacl of tables
-    # relacl of sequences.
-    sequence_privileges: frozenset[ExistingGrant[SequencePrivilege]]
-    # pg_default_acl for tables.
-    default_table_privileges: frozenset[ExistingGrant[TablePrivilege]]
-    # pg_default_acl for sequences.
-    default_sequence_privileges: frozenset[ExistingGrant[SequencePrivilege]]
+    sequences: frozenset[RelationName]
+    # relacl of each table. Here a TableGrant is on that one table, not on all
+    # tables in the schema. A table nobody holds anything on has no entry.
+    table_grants: dict[RelationName, tuple[TableGrant, ...]]
+    # relacl of each sequence, in the same way.
+    sequence_grants: dict[RelationName, tuple[SequenceGrant, ...]]
+    # pg_default_acl for tables: what the tables that the creator creates in the
+    # schema get from then on.
+    default_table_grants: dict[DefaultPrivilegesKey, tuple[TableGrant, ...]]
+    # pg_default_acl for sequences, in the same way.
+    default_sequence_grants: dict[DefaultPrivilegesKey, tuple[SequenceGrant, ...]]

@@ -3,8 +3,14 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from psycopg import sql
 from columns import column
-from postgres.grants import SequenceGrant, TableGrant, grantee_sql, require_grantee
-from postgres.role import RoleName
+from postgres.grants import (
+    SequenceGrant,
+    TableGrant,
+    grantee_sql,
+    require_declared_grantees,
+    require_grantee,
+)
+from postgres.role import RoleName, require_role_name
 from validation import require_unique_names
 
 
@@ -67,6 +73,14 @@ class Schema:
     # GRANT ... ON ALL SEQUENCES IN SCHEMA
     sequence_grants: tuple[SequenceGrant, ...] = ()
     comment: str | None = None  # COMMENT ON SCHEMA
+
+    def __post_init__(self) -> None:
+        if self.owner is not None:
+            require_role_name(self.owner)
+        require_declared_grantees(
+            grant.grantee
+            for grant in (*self.grants, *self.table_grants, *self.sequence_grants)
+        )
 
     def has_public_grant(self) -> bool:
         return any(
@@ -143,6 +157,16 @@ class SchemaGrants:
         if not self.table_creators:
             raise ValueError(f"schema {self.schema!r} needs at least one table creator")
         require_unique_names("table creator", self.table_creators)
+        for creator in self.table_creators:
+            require_role_name(creator)
+        require_declared_grantees(
+            grant.grantee
+            for grant in (
+                *self.schema_grants,
+                *self.table_grants,
+                *self.sequence_grants,
+            )
+        )
 
     def has_public_grant(self) -> bool:
         return any(

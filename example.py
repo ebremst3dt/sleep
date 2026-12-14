@@ -14,15 +14,16 @@ account, so the statements come in the order they have to run: roles, the grant 
 the catalog, then, once the pipeline has created the schemas, the grants on those.
 """
 
+from datetime import datetime
 import sys
 import psycopg
 from config import Config
-from logs import setup_logging
+from logs import DATE_FORMAT, setup_logging
 from postgres.catalog import Catalog
 from postgres.cluster import Cluster
 from postgres.password import hash_password
 from postgres.role import Role, RoleName
-from reconcile.plan import make_plan
+from reconcile.plan.plan import Plan
 from reconcile.read.read import read_cluster_state
 from role_names import RoleNames, RoleType
 from schema_roles import (
@@ -80,12 +81,7 @@ def example_cluster(connection: psycopg.Connection) -> Cluster:
             ),
             Role(NAMES.human("bob"), login=True, member_of=(ENGINEER,)),
             Role(NAMES.human("carol"), login=True, member_of=(ANALYST,)),
-            # Decides who reads and writes finance, without that access itself.
-            Role(
-                NAMES.human("dana"),
-                login=True,
-                admin_of=(read("finance"), write("finance")),
-            ),
+            Role(NAMES.human("dana"), login=True),
             catalog_create_role(NAMES, CATALOG),
             Role(
                 PIPELINE,
@@ -94,6 +90,10 @@ def example_cluster(connection: psycopg.Connection) -> Cluster:
                 member_of=(CREATE,),
             ),
         ),
+        # dana decides who reads and writes finance, without that access itself.
+        membership_admins={
+            NAMES.human("dana"): (read("finance"), write("finance")),
+        },
         catalogs=(
             Catalog(
                 name=CATALOG,
@@ -107,18 +107,24 @@ def example_cluster(connection: psycopg.Connection) -> Cluster:
     )
 
 
+def show(text: str = "") -> None:
+    """Prints each row with the time in front, written like the log lines write it."""
+    for row in text.split("\n"):
+        print(f"[{datetime.now():{DATE_FORMAT}}] {row}")
+
+
 def print_access(cluster: Cluster, role: RoleName) -> None:
-    print(access_tree(cluster, role))
-    print()
-    print("Ends up with:")
+    show(access_tree(cluster, role))
+    show()
+    show("Ends up with:")
     roles = cluster.effective_roles(role)
     if CREATE in roles:
-        print(f"    {CATALOG}: create schemas, and own what it creates")
+        show(f"    {CATALOG}: create schemas, and own what it creates")
     for schema in SCHEMAS:
         role_type = highest_role_type(NAMES, roles, CATALOG, schema)
         if role_type is not None:
-            print(f"    {CATALOG}.{schema}: {role_type}")
-    print()
+            show(f"    {CATALOG}.{schema}: {role_type}")
+    show()
 
 
 def print_statements(cluster: Cluster) -> None:
@@ -128,7 +134,7 @@ def print_statements(cluster: Cluster) -> None:
         *(s for c in cluster.catalogs for s in c.grant_schema_statements()),
     ]
     for statement in statements:
-        print(statement.as_string())
+        show(statement.as_string())
 
 
 if __name__ == "__main__":
@@ -137,7 +143,7 @@ if __name__ == "__main__":
         cluster = example_cluster(connection)
         state = read_cluster_state(CONFIG, connection)  # only reads
     if sys.argv[1:] == ["plan"]:
-        print(make_plan(cluster, state))
+        show(Plan.make(cluster, state).text(colour=sys.stdout.isatty()))
     elif sys.argv[1:]:
         for name in sys.argv[1:]:
             print_access(cluster, RoleName(name))

@@ -1,12 +1,16 @@
 from __future__ import annotations
 import logging
+from datetime import UTC, datetime, timedelta
 from typing import Any, LiteralString
+from collections.abc import Callable, Iterable
 import psycopg
 from config import Config
-from postgres.catalog import CatalogPrivilege
-from postgres.grants import SequencePrivilege, TablePrivilege
-from postgres.schema import SchemaPrivilege
-from reconcile.state import ClusterState, ExistingGrant, ExistingRole
+from postgres.catalog import CatalogGrant, CatalogPrivilege
+from postgres.constants import PostgresConstants
+from postgres.grants import SequenceGrant, SequencePrivilege, TableGrant, TablePrivilege
+from postgres.role import Role, RoleName, require_role_name
+from postgres.schema import SchemaGrant, SchemaPrivilege
+from reconcile.state import ClusterState, DefaultPrivilegesKey, RelationName
 from reconcile.read.versions import QUERIES_BY_VERSION
 from role_names import RoleNames
 
@@ -22,6 +26,67 @@ def _fetch(
     rows = connection.execute(query, parameters).fetchall()
     logger.debug("query %s returned %d rows", name, len(rows), stacklevel=2)
     return rows
+
+
+def _follows_naming_rule(name: RoleName) -> bool:
+    try:
+        require_role_name(name)
+    except ValueError:
+        return False
+    return True
+
+
+def _datetime(seconds_since_1970: float) -> datetime:
+    """PostgreSQL holds years far past what a datetime can: those become the last
+    datetime there is."""
+    try:
+        return datetime(1970, 1, 1, tzinfo=UTC) + timedelta(seconds=seconds_since_1970)
+    except OverflowError:
+        return datetime.max.replace(tzinfo=UTC)
+
+
+def _held_by_read_roles(
+    rows: list[tuple[Any, ...]], roles: dict[RoleName, Role]
+) -> list[tuple[Any, ...]]:
+    """The rows of a privilege query whose grantee, the column before the last, is
+    PUBLIC or one of the roles that were read, with that grantee as a RoleName. A
+    role that was left alone keeps what it holds."""
+    names = {name: name for name in roles}
+    kept: list[tuple[Any, ...]] = []
+    for row in rows:
+        *before, grantee, privilege = row
+        if grantee is None:
+            kept.append(row)
+        elif grantee in names:
+            kept.append((*before, names[grantee], privilege))
+    return kept
+
+
+def _grants[Target, PrivilegeType, Grant](
+    held: Iterable[tuple[Target, RoleName | None, PrivilegeType]],
+    grant_class: Callable[[frozenset[PrivilegeType], RoleName | None, bool], Grant],
+) -> dict[Target, tuple[Grant, ...]]:
+    """One grant per target and grantee, with every privilege that grantee holds on
+    the target. held is one (target, grantee, privilege) per privilege, where a
+    grantee of None is PUBLIC."""
+    privileges: dict[Target, dict[RoleName | None, set[PrivilegeType]]] = {}
+    for target, grantee, privilege in held:
+        if target not in privileges:
+            privileges[target] = {}
+        if grantee not in privileges[target]:
+            privileges[target][grantee] = set()
+        privileges[target][grantee].add(privilege)
+    grants: dict[Target, tuple[Grant, ...]] = {}
+    for target, by_grantee in privileges.items():
+        grants[target] = tuple(
+            grant_class(frozenset(by_grantee[grantee]), grantee, grantee is None)
+            for grantee in sorted(by_grantee, key=_public_first)
+        )
+    return grants
+
+
+def _public_first(grantee: RoleName | None) -> str:
+    return "" if grantee is None else grantee
 
 
 def read_cluster_state(config: Config, connection: psycopg.Connection) -> ClusterState:
@@ -43,20 +108,19 @@ def read_cluster_state(config: Config, connection: psycopg.Connection) -> Cluste
     logger.debug(
         "reading roles that start with %s from PostgreSQL %d", prefix, major_version
     )
-    try:
-        with connection.transaction():
-            passwords = dict(
-                _fetch(connection, "PASSWORDS", queries.PASSWORDS, environment)
-            )
-        passwords_readable = True
-    except psycopg.errors.InsufficientPrivilege:
-        passwords = {}
-        passwords_readable = False
-        logger.debug("this connection cannot read pg_authid, so no passwords were read")
-
-    roles: dict[str, ExistingRole] = {}
+    parents_by_member: dict[str, list[RoleName]] = {}
+    for member, parent in sorted(
+        _fetch(connection, "MEMBERSHIPS", queries.MEMBERSHIPS, environment)
+    ):
+        if member not in parents_by_member:
+            parents_by_member[member] = []
+        parents_by_member[member].append(RoleName(parent))
+    roles: dict[RoleName, Role] = {}
+    owning_objects: set[RoleName] = set()
+    used_in_other_catalogs: set[RoleName] = set()
+    left_alone: set[str] = set()
     for (
-        name,
+        read_name,
         superuser,
         inherit,
         create_role,
@@ -66,10 +130,24 @@ def read_cluster_state(config: Config, connection: psycopg.Connection) -> Cluste
         bypass_rls,
         connection_limit,
         valid_until,
+        comment,
+        settings,
         owns_objects,
-        used_in_other_catalogs,
+        used_elsewhere,
     ) in _fetch(connection, "ROLES", queries.ROLES, environment):
-        roles[name] = ExistingRole(
+        name = RoleName(read_name)
+        if not _follows_naming_rule(name):
+            logger.warning(
+                "role %s starts with %s, but this library would not make a role "
+                "with that name: it is left alone, with everything it holds",
+                read_name,
+                prefix,
+            )
+            left_alone.add(read_name)
+            continue
+        unlimited = connection_limit == PostgresConstants.UNLIMITED_CONNECTIONS
+        roles[name] = Role(
+            name=name,
             superuser=superuser,
             inherit=inherit,
             create_role=create_role,
@@ -77,94 +155,124 @@ def read_cluster_state(config: Config, connection: psycopg.Connection) -> Cluste
             login=login,
             replication=replication,
             bypass_rls=bypass_rls,
-            connection_limit=connection_limit,
-            valid_until=valid_until,
-            password=passwords.get(name),
-            owns_objects=owns_objects,
-            used_in_other_catalogs=used_in_other_catalogs,
+            unlimited_connections=unlimited,
+            connection_limit=None if unlimited else connection_limit,
+            valid_until=None if valid_until is None else _datetime(valid_until),
+            # Each entry is name=value, and only the value can hold more "=".
+            config=dict(setting.split("=", 1) for setting in settings or ()),
+            member_of=tuple(parents_by_member.get(name, ())),
+            comment=comment,
         )
+        if owns_objects:
+            owning_objects.add(name)
+        if used_elsewhere:
+            used_in_other_catalogs.add(name)
     catalog_row = connection.execute(queries.CATALOG).fetchone()
-    relations = _fetch(connection, "RELATIONS", queries.RELATIONS, None)
-    relation_privileges = _fetch(
-        connection, "RELATION_PRIVILEGES", queries.RELATION_PRIVILEGES, environment
+    catalog = "" if catalog_row is None else catalog_row[0]
+    catalog_privileges = _held_by_read_roles(
+        _fetch(
+            connection, "CATALOG_PRIVILEGES", queries.CATALOG_PRIVILEGES, environment
+        ),
+        roles,
     )
-    default_privileges = _fetch(
-        connection, "DEFAULT_PRIVILEGES", queries.DEFAULT_PRIVILEGES, environment
+    schema_privileges = _held_by_read_roles(
+        _fetch(connection, "SCHEMA_PRIVILEGES", queries.SCHEMA_PRIVILEGES, environment),
+        roles,
+    )
+    relations = _fetch(connection, "RELATIONS", queries.RELATIONS, None)
+    relation_privileges = _held_by_read_roles(
+        _fetch(
+            connection, "RELATION_PRIVILEGES", queries.RELATION_PRIVILEGES, environment
+        ),
+        roles,
+    )
+    default_privileges = _held_by_read_roles(
+        _fetch(
+            connection, "DEFAULT_PRIVILEGES", queries.DEFAULT_PRIVILEGES, environment
+        ),
+        roles,
     )
     state = ClusterState(
         prefix=prefix,
+        host=connection.info.host,
+        port=connection.info.port,
         roles=roles,
+        roles_owning_objects=frozenset(owning_objects),
+        roles_used_in_other_catalogs=frozenset(used_in_other_catalogs),
         other_roles=frozenset(
             name
             for (name,) in _fetch(
                 connection, "OTHER_ROLES", queries.OTHER_ROLES, environment
             )
-        ),
-        passwords_readable=passwords_readable,
-        memberships=frozenset(
-            _fetch(connection, "MEMBERSHIPS", queries.MEMBERSHIPS, environment)
-        ),
-        catalog="" if catalog_row is None else catalog_row[0],
-        catalog_privileges=frozenset(
-            ExistingGrant(grantee, CatalogPrivilege(privilege))
-            for grantee, privilege in _fetch(
-                connection,
-                "CATALOG_PRIVILEGES",
-                queries.CATALOG_PRIVILEGES,
-                environment,
-            )
-        ),
+        )
+        | left_alone,
+        catalog=catalog,
+        catalog_grants=_grants(
+            (
+                (catalog, grantee, CatalogPrivilege(privilege))
+                for grantee, privilege in catalog_privileges
+            ),
+            CatalogGrant,
+        ).get(catalog, ()),
         schemas=frozenset(
             schema for (schema,) in _fetch(connection, "SCHEMAS", queries.SCHEMAS, None)
         ),
-        schema_privileges=frozenset(
-            ExistingGrant(grantee, SchemaPrivilege(privilege), schema_name=schema)
-            for schema, grantee, privilege in _fetch(
-                connection, "SCHEMA_PRIVILEGES", queries.SCHEMA_PRIVILEGES, environment
-            )
+        schema_grants=_grants(
+            (
+                (schema, grantee, SchemaPrivilege(privilege))
+                for schema, grantee, privilege in schema_privileges
+            ),
+            SchemaGrant,
         ),
         tables=frozenset(
-            (schema, name) for schema, name, is_sequence in relations if not is_sequence
-        ),
-        sequences=frozenset(
-            (schema, name) for schema, name, is_sequence in relations if is_sequence
-        ),
-        table_privileges=frozenset(
-            ExistingGrant(
-                grantee,
-                TablePrivilege(privilege),
-                schema_name=schema,
-                relation_name=name,
-            )
-            for schema, name, is_sequence, grantee, privilege in relation_privileges
+            RelationName(schema, name)
+            for schema, name, is_sequence in relations
             if not is_sequence
         ),
-        sequence_privileges=frozenset(
-            ExistingGrant(
-                grantee,
-                SequencePrivilege(privilege),
-                schema_name=schema,
-                relation_name=name,
-            )
-            for schema, name, is_sequence, grantee, privilege in relation_privileges
+        sequences=frozenset(
+            RelationName(schema, name)
+            for schema, name, is_sequence in relations
             if is_sequence
         ),
-        default_table_privileges=frozenset(
-            ExistingGrant(
-                grantee, TablePrivilege(privilege), schema_name=schema, creator=creator
-            )
-            for creator, schema, for_sequences, grantee, privilege in default_privileges
-            if not for_sequences
+        table_grants=_grants(
+            (
+                (RelationName(schema, name), grantee, TablePrivilege(privilege))
+                for schema, name, is_sequence, grantee, privilege in relation_privileges
+                if not is_sequence
+            ),
+            TableGrant,
         ),
-        default_sequence_privileges=frozenset(
-            ExistingGrant(
-                grantee,
-                SequencePrivilege(privilege),
-                schema_name=schema,
-                creator=creator,
-            )
-            for creator, schema, for_sequences, grantee, privilege in default_privileges
-            if for_sequences
+        sequence_grants=_grants(
+            (
+                (RelationName(schema, name), grantee, SequencePrivilege(privilege))
+                for schema, name, is_sequence, grantee, privilege in relation_privileges
+                if is_sequence
+            ),
+            SequenceGrant,
+        ),
+        default_table_grants=_grants(
+            (
+                (
+                    DefaultPrivilegesKey(schema, RoleName(creator)),
+                    grantee,
+                    TablePrivilege(privilege),
+                )
+                for creator, schema, for_sequences, grantee, privilege in default_privileges
+                if not for_sequences
+            ),
+            TableGrant,
+        ),
+        default_sequence_grants=_grants(
+            (
+                (
+                    DefaultPrivilegesKey(schema, RoleName(creator)),
+                    grantee,
+                    SequencePrivilege(privilege),
+                )
+                for creator, schema, for_sequences, grantee, privilege in default_privileges
+                if for_sequences
+            ),
+            SequenceGrant,
         ),
     )
     logger.info(

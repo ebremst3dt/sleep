@@ -100,8 +100,8 @@ def put_apply_changes(cluster_name: str, apply: bool) -> StoredCluster:
         return _stored_cluster(store_connection, config, cluster_name)
 
 
-@app.put("/clusters/{cluster_name}/pulse-minutes")
-def put_pulse_minutes(cluster_name: str, minutes: int | None = None) -> StoredCluster:
+@app.put("/clusters/{cluster_name}/pulse-interval")
+def put_pulse_interval(cluster_name: str, minutes: int | None = None) -> StoredCluster:
     """How many minutes pass between two pulses of the cluster: from 5 to 1440.
     Without minutes the timer is turned off for it."""
     config = Config()

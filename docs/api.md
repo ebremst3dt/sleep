@@ -22,7 +22,7 @@ of its own: every route below is about those.
 | `GET /platform` | The platform's name and its clusters. |
 | `GET /clusters` | The platform's clusters: name, host, port, whether their changes are applied, and their pulse timer. |
 | `PUT /clusters/{cluster}/apply-changes?apply=true` | Turns applying on or off for the cluster. Returns the cluster. |
-| `PUT /clusters/{cluster}/pulse-minutes?minutes=15` | Sets the cluster's pulse timer, from 5 to 1440 minutes. Without `minutes` the timer is turned off. Returns the cluster. |
+| `PUT /clusters/{cluster}/pulse-interval?minutes=15` | Sets the cluster's pulse timer, from 5 to 1440 minutes. Without `minutes` the timer is turned off. Returns the cluster. |
 | `POST /clusters/{cluster}/pulses` | Runs one pulse of the cluster now, whatever its timer says, and returns its runs. |
 | `GET /clusters/{cluster}/catalogs/{catalog}/plan` | What the next [reconcile](reconcile.md) of that catalog would do. The cluster is only read. |
 | `POST /clusters/{cluster}/catalogs/{catalog}/dry-run` | Makes the plan, runs its changes and rolls them back. Returns the plan, and the error if PostgreSQL refused a change. |

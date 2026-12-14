@@ -11,11 +11,11 @@ are not grants to add or take back.
 
 from __future__ import annotations
 
-# pg_roles with two flags from pg_shdepend, for the environment's roles: (rolname,
+# pg_roles with a flag from pg_shdepend, for the environment's roles: (rolname,
 # rolsuper, rolinherit, rolcreaterole, rolcreatedb, rolcanlogin, rolreplication,
 # rolbypassrls, rolconnlimit, rolvaliduntil as seconds since 1970 or NULL for never,
 # comment or NULL, rolconfig as an array of name=value or NULL,
-# owns objects in any catalog, is used in a catalog other than the connected one).
+# is used in a catalog other than the connected one).
 ROLES = """
     SELECT
         role.rolname,
@@ -39,13 +39,6 @@ ROLES = """
             FROM pg_shdepend AS dependency
             WHERE dependency.refclassid = 'pg_authid'::regclass
                 AND dependency.refobjid = role.oid
-                AND dependency.deptype = 'o'
-        ),
-        EXISTS (
-            SELECT
-            FROM pg_shdepend AS dependency
-            WHERE dependency.refclassid = 'pg_authid'::regclass
-                AND dependency.refobjid = role.oid
                 AND dependency.dbid <> 0
                 AND dependency.dbid <> (
                     SELECT oid
@@ -55,6 +48,33 @@ ROLES = """
         )
     FROM pg_roles AS role
     WHERE starts_with(role.rolname, %(prefix)s)
+"""
+
+# pg_shdepend, for owners in the environment: (rolname, what it owns). An object in
+# the connected catalog, or one that belongs to no catalog, such as a catalog
+# itself, is its type and its name with the schema, from pg_identify_object, such
+# as "table raw.orders". Objects
+# in another catalog cannot be described from here: they are one row, "objects in
+# catalog X".
+OWNED_OBJECTS = """
+    SELECT DISTINCT
+        role.rolname,
+        CASE
+            WHEN dependency.dbid = 0 OR database.datname = current_database()
+                THEN (
+                    SELECT object.type || ' ' || object.identity
+                    FROM pg_identify_object(
+                        dependency.classid, dependency.objid, dependency.objsubid
+                    ) AS object
+                )
+            ELSE 'objects in catalog ' || database.datname
+        END
+    FROM pg_shdepend AS dependency
+    JOIN pg_roles AS role ON role.oid = dependency.refobjid
+    LEFT JOIN pg_database AS database ON database.oid = dependency.dbid
+    WHERE dependency.refclassid = 'pg_authid'::regclass
+        AND dependency.deptype = 'o'
+        AND starts_with(role.rolname, %(prefix)s)
 """
 
 # pg_roles: (rolname,) of every role outside the environment.

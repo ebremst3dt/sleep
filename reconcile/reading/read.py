@@ -11,7 +11,7 @@ from postgres.grants import SequenceGrant, SequencePrivilege, TableGrant, TableP
 from postgres.role import Role, RoleName, require_role_name
 from postgres.schema import SchemaGrant, SchemaPrivilege
 from reconcile.state import ClusterState, DefaultPrivilegesKey, RelationName
-from reconcile.read.versions import QUERIES_BY_VERSION
+from reconcile.reading.versions import QUERIES_BY_VERSION
 from role_names import RoleNames
 
 logger = logging.getLogger(__name__)
@@ -24,7 +24,7 @@ def _fetch(
     parameters: dict[str, str] | None,
 ) -> list[tuple[Any, ...]]:
     rows = connection.execute(query, parameters).fetchall()
-    logger.debug("query %s returned %d rows", name, len(rows), stacklevel=2)
+    logger.debug("query %s returned %d row(s)", name, len(rows), stacklevel=2)
     return rows
 
 
@@ -116,7 +116,6 @@ def read_cluster_state(config: Config, connection: psycopg.Connection) -> Cluste
             parents_by_member[member] = []
         parents_by_member[member].append(RoleName(parent))
     roles: dict[RoleName, Role] = {}
-    owning_objects: set[RoleName] = set()
     used_in_other_catalogs: set[RoleName] = set()
     left_alone: set[str] = set()
     for (
@@ -132,7 +131,6 @@ def read_cluster_state(config: Config, connection: psycopg.Connection) -> Cluste
         valid_until,
         comment,
         settings,
-        owns_objects,
         used_elsewhere,
     ) in _fetch(connection, "ROLES", queries.ROLES, environment):
         name = RoleName(read_name)
@@ -163,10 +161,17 @@ def read_cluster_state(config: Config, connection: psycopg.Connection) -> Cluste
             member_of=tuple(parents_by_member.get(name, ())),
             comment=comment,
         )
-        if owns_objects:
-            owning_objects.add(name)
         if used_elsewhere:
             used_in_other_catalogs.add(name)
+    owned_objects: dict[RoleName, list[str]] = {}
+    for owner, owned in sorted(
+        _fetch(connection, "OWNED_OBJECTS", queries.OWNED_OBJECTS, environment)
+    ):
+        if owner not in roles:
+            continue
+        if owner not in owned_objects:
+            owned_objects[owner] = []
+        owned_objects[owner].append(owned)
     catalog_row = connection.execute(queries.CATALOG).fetchone()
     catalog = "" if catalog_row is None else catalog_row[0]
     catalog_privileges = _held_by_read_roles(
@@ -197,7 +202,7 @@ def read_cluster_state(config: Config, connection: psycopg.Connection) -> Cluste
         host=connection.info.host,
         port=connection.info.port,
         roles=roles,
-        roles_owning_objects=frozenset(owning_objects),
+        owned_objects={owner: tuple(owned) for owner, owned in owned_objects.items()},
         roles_used_in_other_catalogs=frozenset(used_in_other_catalogs),
         other_roles=frozenset(
             name
@@ -276,7 +281,7 @@ def read_cluster_state(config: Config, connection: psycopg.Connection) -> Cluste
         ),
     )
     logger.info(
-        "read %d roles that start with %s in catalog %s",
+        "read %d role(s) that start with %s in catalog %s",
         len(state.roles),
         prefix,
         state.catalog,

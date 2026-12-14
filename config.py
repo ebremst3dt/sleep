@@ -3,7 +3,7 @@ from dataclasses import dataclass, field
 from functools import partial
 import os
 from postgres.role import RoleName
-from reconcile.read.versions import QUERIES_BY_VERSION
+from reconcile.reading.versions import QUERIES_BY_VERSION
 
 
 def _environment_int(name: str, default: int) -> int:
@@ -67,6 +67,12 @@ class Config:
     # ZZZ_COMPARE_ROLE_SETTINGS, or False.
     compare_role_settings: bool = field(
         default_factory=partial(_environment_bool, "ZZZ_COMPARE_ROLE_SETTINGS", False)
+    )
+    # Whether a plan creates a declared schema that is not in the catalog. When
+    # False, the schema is left for its pipeline to create, and its grants are not
+    # planned until it exists. ZZZ_CREATE_SCHEMAS ("True" or "False"), or False.
+    create_schemas: bool = field(
+        default_factory=partial(_environment_bool, "ZZZ_CREATE_SCHEMAS", False)
     )
     # Whether setup_logging shows everything that happens, at the DEBUG level, and
     # not only INFO and above. ZZZ_DEBUG ("True" or "False"), or False.

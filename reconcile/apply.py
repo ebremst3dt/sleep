@@ -1,7 +1,7 @@
 from __future__ import annotations
 import logging
 import psycopg
-from reconcile.plan.plan import Plan
+from reconcile.planning.plan import Plan
 
 logger = logging.getLogger(__name__)
 
@@ -28,11 +28,11 @@ def apply_plan(
                 connection.execute(statement)
         if not dry_run:
             connection.commit()
-            logger.info("committed %d changes", len(plan.changes))
+            logger.info("committed %d change(s)", len(plan.changes))
     except Exception:
         logger.exception("applying the plan failed, so nothing was changed")
         raise
     finally:
         connection.rollback()
     if dry_run:
-        logger.info("dry run: ran %d changes and rolled them back", len(plan.changes))
+        logger.info("dry run: ran %d change(s) and rolled them back", len(plan.changes))

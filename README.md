@@ -19,6 +19,7 @@ config = Config(
     allow_public=True,
     compare_role_comments=False,
     compare_role_settings=False,
+    create_schemas=False,
     debug=False,
     debug_read=False,
     debug_plan=False,
@@ -36,6 +37,7 @@ config = Config(
 | `allow_public` | `ZZZ_ALLOW_PUBLIC` | `true` | Whether anything may be [granted to PUBLIC](docs/public-schemas.md). When `false`, a public grant is refused. |
 | `compare_role_comments` | `ZZZ_COMPARE_ROLE_COMMENTS` | `False` | Whether a [plan](docs/reconcile.md) compares the comment of a role that already exists, and sets it when it differs. When `False`, a comment is only set when the role is created. |
 | `compare_role_settings` | `ZZZ_COMPARE_ROLE_SETTINGS` | `False` | The same as `compare_role_comments`, for a role's settings. |
+| `create_schemas` | `ZZZ_CREATE_SCHEMAS` | `False` | Whether a [plan](docs/reconcile.md) creates a declared schema that is not in the catalog. When `False`, the schema is left for its pipeline to create, and its grants are not planned until it exists. |
 | `debug` | `ZZZ_DEBUG` | `False` | Whether [logging](docs/logging.md) shows everything that happens, and not only the main events. |
 | `debug_read` | `ZZZ_DEBUG_READ` | `False` | The same as `debug`, for the read step only. |
 | `debug_plan` | `ZZZ_DEBUG_PLAN` | `False` | The same as `debug`, for the plan step only. |

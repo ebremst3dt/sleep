@@ -1,12 +1,13 @@
 from __future__ import annotations
 import logging
 from postgres.cluster import Cluster
-from postgres.role import Role, RoleAttribute
+from postgres.role import Role, RoleAttribute, RoleName
 from reconcile.change import (
     AlterRole,
     CommentOnRole,
     CreateRole,
     DropRole,
+    LockOutRole,
     SetRoleSettings,
 )
 from reconcile.state import ClusterState
@@ -79,17 +80,38 @@ def plan_role_settings(cluster: Cluster, state: ClusterState) -> list[SetRoleSet
     return changes
 
 
-def plan_role_drops(cluster: Cluster, state: ClusterState) -> list[DropRole]:
-    """The roles that are in the cluster and not declared. Not one that owns objects
-    or holds privileges in another catalog: it cannot be dropped, and Plan.make warns
-    about it."""
+def undroppable_roles(cluster: Cluster, state: ClusterState) -> list[RoleName]:
+    """The roles that are in the cluster, not declared, and cannot be dropped: each
+    owns objects or holds privileges in another catalog. They are locked out
+    instead, and Plan.make warns about them."""
     declared = {role.name for role in cluster.roles}
+    return [
+        name
+        for name in sorted(state.roles)
+        if name not in declared
+        and (name in state.owned_objects or name in state.roles_used_in_other_catalogs)
+    ]
+
+
+def plan_role_lock_outs(cluster: Cluster, state: ClusterState) -> list[LockOutRole]:
+    """Only the undroppable roles that can log in. Their memberships are taken away
+    by plan_membership_removals."""
+    return [
+        LockOutRole(name)
+        for name in undroppable_roles(cluster, state)
+        if state.roles[name].login
+    ]
+
+
+def plan_role_drops(cluster: Cluster, state: ClusterState) -> list[DropRole]:
+    """The roles that are in the cluster and not declared, except the undroppable
+    ones."""
+    declared = {role.name for role in cluster.roles}
+    undroppable = undroppable_roles(cluster, state)
     return [
         DropRole(name)
         for name in sorted(state.roles)
-        if name not in declared
-        and name not in state.roles_owning_objects
-        and name not in state.roles_used_in_other_catalogs
+        if name not in declared and name not in undroppable
     ]
 
 

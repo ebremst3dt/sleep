@@ -8,19 +8,20 @@ setup_logging(config)
 Messages go to stderr.
 
 ```text
-[20261209 10:15:02] INFO reconcile.read.read read.py:112: read 14 roles that start with zzz_dev_ in catalog warehouse
-[20261209 10:15:02] WARNING reconcile.plan.plan plan.py:154: schema marts does not exist yet, so its grants were not planned
+[20261209 10:15:02] INFO reconcile.reading.read read.py:112: read 14 role(s) that start with zzz_dev_ in catalog warehouse
+[20261209 10:15:02] WARNING reconcile.planning.plan plan.py:202: schema marts does not exist yet, so its grants were not planned
 ```
 
 Each line names the module and the file and line the message comes from.
-A warning is yellow when stderr is a terminal, and plain when it goes to a file or a
-pipe.
+When stderr is a terminal the timestamp is light blue, a warning is yellow and an
+[orphaned role](reconcile.md#orphaned-roles) is pink. Written
+to a file or a pipe, a line has no colour codes.
 
 | Level | What is logged |
 | --- | --- |
 | `DEBUG` | Everything, see below. Shown only when asked for. |
 | `INFO` | How many roles were read, how many changes were planned, how many passwords are set again without being compared, each change as it is applied, the commit. |
-| `WARNING` | Each warning of a plan, and each role that reading the cluster leaves alone for its name. |
+| `WARNING` | Each warning and each orphaned role of a plan, and each role that reading the cluster leaves alone for its name. |
 | `ERROR` | Each reason a plan cannot work, and a failure while applying. |
 
 ## Debug

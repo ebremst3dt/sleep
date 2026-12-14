@@ -5,7 +5,7 @@ from psycopg import sql
 from postgres.catalog import CatalogGrant
 from postgres.grants import SequenceGrant, TableGrant
 from postgres.role import Role, RoleAttribute, RoleName
-from postgres.schema import SchemaGrant
+from postgres.schema import Schema, SchemaGrant
 
 # No PostgreSQL equivalent: any of the grants a plan can give or take back.
 type PrivilegeGrant = CatalogGrant | SchemaGrant | TableGrant | SequenceGrant
@@ -215,8 +215,29 @@ class RevokePrivileges(_PrivilegeChange):
 
 
 @dataclass(frozen=True)
+class CreateSchema:
+    """CREATE SCHEMA, with the COMMENT ON SCHEMA the schema asks for. Its grants are
+    changes of their own. Runs while connected to the schema's catalog."""
+
+    schema: Schema  # the schema as it is declared
+
+    @property
+    def description(self) -> str:
+        if self.schema.owner is None:
+            return f"create schema {self.schema.name}"
+        return f"create schema {self.schema.name}, owned by {self.schema.owner}"
+
+    @property
+    def statements(self) -> tuple[sql.Composed, ...]:
+        if self.schema.comment is None:
+            return (self.schema.create_statement(),)
+        return (self.schema.create_statement(), self.schema.comment_statement())
+
+
+@dataclass(frozen=True)
 class RemoveMembership:
-    """REVOKE role FROM role, for a membership a declared role has and should not."""
+    """REVOKE role FROM role, for a membership a declared role has and should not, and
+    for every membership of an undeclared role that is locked out."""
 
     # Plain strings: both names are as they were read from the cluster.
     member: str  # the role after FROM
@@ -233,6 +254,22 @@ class RemoveMembership:
                 sql.Identifier(self.parent), sql.Identifier(self.member)
             ),
         )
+
+
+@dataclass(frozen=True)
+class LockOutRole:
+    """ALTER ROLE ... NOLOGIN, for a role that is not declared and cannot be dropped:
+    it stays, with what it owns, but nobody can connect as it."""
+
+    name: str  # rolname, as it was read from the cluster
+
+    @property
+    def description(self) -> str:
+        return f"lock role {self.name}"
+
+    @property
+    def statements(self) -> tuple[sql.Composed, ...]:
+        return (sql.SQL("ALTER ROLE {} NOLOGIN;").format(sql.Identifier(self.name)),)
 
 
 @dataclass(frozen=True)
@@ -262,8 +299,10 @@ type Change = (
     | CommentOnRole
     | SetRoleSettings
     | AddMembership
+    | CreateSchema
     | GrantPrivileges
     | RevokePrivileges
+    | LockOutRole
     | RemoveMembership
     | DropRole
 )

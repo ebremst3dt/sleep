@@ -22,35 +22,38 @@ apply_plan(plan, connection)
 
 `postgres_version` in the [config](../README.md#configuration) picks the set of read
 queries. `read_cluster_state` refuses a cluster of any other version. Each supported
-version has a file in [reconcile/read/](../reconcile/read/), listed in
-[versions.py](../reconcile/read/versions.py). Only 18 is supported.
+version has a file in [reconcile/reading/](../reconcile/reading/), listed in
+[versions.py](../reconcile/reading/versions.py). Only 18 is supported.
 
 ## What a plan contains
 
 ```text
 Cluster db.example.com:5432
-  + 1. create role zzz_dev_human_bob, a member of zzz_dev_warehouse_finance_write
-  ~ 2. alter role zzz_dev_human_alice: connection limit, valid until
-  + 3. add zzz_dev_human_alice to zzz_dev_analyst
-  - 6. remove zzz_dev_human_alice from zzz_dev_warehouse_finance_write
-  - 7. drop role zzz_dev_leftover
+  + create role zzz_dev_human_bob, a member of zzz_dev_warehouse_finance_write
+  ~ alter role zzz_dev_human_alice: connection limit, valid until
+  + add zzz_dev_human_alice to zzz_dev_analyst
+  - remove zzz_dev_human_alice from zzz_dev_warehouse_finance_write
+  - drop role zzz_dev_leftover
 
-Catalog warehouse
-  + 4. grant SELECT on all tables in schema finance to zzz_dev_warehouse_finance_read
-  - 5. revoke TRUNCATE on all tables in schema finance from zzz_dev_warehouse_finance_read
-  Warning: schema marts does not exist yet, so its grants were not planned
+  Catalog warehouse
+    + grant SELECT on all tables in schema finance to zzz_dev_warehouse_finance_read
+    - revoke TRUNCATE on all tables in schema finance from zzz_dev_warehouse_finance_read
+    Warning: schema marts does not exist yet, so its grants were not planned
 ```
 
-The first section is the cluster, with the changes to roles and memberships. Then
-comes one section for each catalog, with the grants and revokes in it. A warning is
-in the section it is about.
+The first section is the cluster, with the changes to roles and memberships.
+Indented under it comes one section for each catalog, with the schemas, grants and
+revokes in it. A warning is in the section it is about.
 
 A change starts with `+` when it adds something, with `-` when it takes something
 away, and with `~` when it changes a role that stays. `plan.text(colour=True)` also
-colours them for a terminal: green, red, and yellow for a warning.
+colours them for a terminal: green, red, light green for `~`, yellow for a
+warning and pink for an orphaned role. The cluster's heading is blue and a
+catalog's light blue.
 
-The numbers are the order the changes run in. Additions come first and removals
-last, so the cluster's removals run after the catalog's changes.
+The sections do not say the order the changes run in. Additions come first and
+removals last, so the cluster's removals run after the catalog's changes;
+`plan.changes` has them in running order.
 
 A `Plan` has one field for each kind of change, in the order they run. The classes
 are in [change.py](../reconcile/change.py).
@@ -62,10 +65,13 @@ are in [change.py](../reconcile/change.py).
 | `comment_on_roles` | `CommentOnRole` | The declared `Role`. |
 | `set_role_settings` | `SetRoleSettings` | The declared `Role` and the names of the settings to set. |
 | `add_memberships` | `AddMembership` | The member and the role it joins. |
+| `create_schemas` | `CreateSchema` | The declared `Schema`. Only with `create_schemas` in the config. |
 | `grants` | `GrantPrivileges` | The grant and its `PrivilegeTarget`: the kind of object, the catalog or schema, and for default privileges the creator. |
 | `revokes` | `RevokePrivileges` | The same as `GrantPrivileges`. |
+| `lock_out_roles` | `LockOutRole` | The name of the undeclared role that loses `LOGIN` because it cannot be dropped. |
 | `remove_memberships` | `RemoveMembership` | The member and the role it leaves. |
 | `drop_roles` | `DropRole` | The name of the role. |
+| `orphaned_roles` | `OrphanedRole` | The name of an undeclared role that still owns objects, and what it owns. Not a change. |
 | `warnings` | `PlanWarning` | What was skipped or left alone, and why, and the catalog it is about, if any. |
 
 Every change has a `description`, the line shown above, and `statements`, the SQL
@@ -81,6 +87,7 @@ that makes it. `plan.changes` is all of them in running order.
 | Comment, with `compare_role_comments` | `shobj_description` | Set | Left as it is |
 | Settings, with `compare_role_settings` | `rolconfig` | Set | Left as it is |
 | Memberships | `pg_auth_members` | Granted | Revoked, for declared roles |
+| Schemas, with `create_schemas` | `pg_namespace` | Created, owned by the declared owner | Left as it is |
 | Privileges on the catalog | `datacl` | Granted | Revoked |
 | Privileges on a schema | `nspacl` | Granted | Revoked |
 | Privileges on all tables and sequences in a schema | `relacl` of each | Granted, when any table lacks one | Revoked |
@@ -98,9 +105,14 @@ that makes it. `plan.changes` is all of them in running order.
 - PUBLIC: it is granted to when that is declared, and never revoked from.
 - The privileges an owner has on what it owns.
 - A role that is not declared but owns objects, or holds privileges in another
-  catalog. It is not dropped, and the plan says so.
-- Schemas that are not declared, and schemas that do not exist yet. Reconcile again
-  once a schema has been created.
+  catalog. It cannot be dropped. It is locked out instead: it loses `LOGIN` and
+  every membership, and keeps what it owns. See [Orphaned roles](#orphaned-roles).
+- Schemas that are not declared: they are never dropped.
+- Schemas that are declared and do not exist yet, unless the
+  [config](../README.md#configuration) says to create them. Their pipeline is
+  expected to create them; reconcile again once it has.
+- The owner of a schema that exists. The declared `owner` is only used when the
+  schema is created.
 - Catalogs other than the one the connection is to. Privileges live in a catalog, so
   each catalog is reconciled over its own connection.
 - A role's settings (`config`) and its comment, once the role exists, unless the
@@ -136,3 +148,31 @@ The plan is refused before anything runs if a role is a member of a role, or a
 schema names a table creator, that is neither declared nor in the cluster. It is
 also refused if privileges are declared and the connection is to a catalog that is
 not one of the declared ones, since none of them could be planned.
+
+## Orphaned roles
+
+A role that is not declared and still owns objects is orphaned: PostgreSQL refuses
+to drop it, and nothing declares who its tables should belong to. The plan locks it
+out and raises it in three places, so that someone decides what happens to what it
+owns:
+
+- `plan.orphaned_roles` has each role with what it owns. A caller can stop or
+  notify when it is not empty.
+- The plan's text has a row that starts with `!` for each, with what it owns under
+  it, pink on a terminal. The row is `! orphaned role X` when the role is already
+  locked, or with `remove_undeclared=False`.
+- Each is logged at `WARNING`, also pink on a terminal.
+
+```text
+  ! lock role zzz_dev_human_contractor
+      sequence raw.imports_id_seq
+      table raw.imports
+  - remove zzz_dev_human_contractor from zzz_dev_warehouse_raw_read
+```
+
+What it owns in the connected catalog is listed object by object. What it owns in
+another catalog is one row, `objects in catalog X`: connect to that catalog to see
+them.
+
+Once its objects are reassigned (`REASSIGN OWNED BY`) or dropped, the next plan
+drops the role.

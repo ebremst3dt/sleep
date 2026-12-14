@@ -16,10 +16,11 @@ The names come from the RoleNames every function here takes first.
 PostgreSQL has no read or write level of its own; these roles are where that idea
 lives. Give a role access by putting one of them in its member_of.
 
-Nothing here creates a schema. A member of the create role does, such as a pipeline's
-service account or a user, and it owns the schemas and tables it creates. Grants on
-future tables are default privileges of the roles that create them, so they only
-apply to tables created by a listed table creator.
+A schema is usually created by a member of the create role, such as a pipeline's
+service account or a user, and it owns the schemas and tables it creates. A plan only
+creates a missing schema when the config's create_schemas is set. Grants on future
+tables are default privileges of the roles that create them, so they only apply to
+tables created by the schema's owner or a listed table creator.
 """
 
 from __future__ import annotations
@@ -27,7 +28,7 @@ from collections.abc import Collection
 from postgres.catalog import CatalogGrant, CatalogPrivilege
 from postgres.grants import SequenceGrant, SequencePrivilege, TableGrant, TablePrivilege
 from postgres.role import Role, RoleName
-from postgres.schema import SchemaGrant, SchemaGrants, SchemaPrivilege
+from postgres.schema import Schema, SchemaGrant, SchemaPrivilege
 from role_names import RoleNames, RoleType
 
 
@@ -48,14 +49,18 @@ def schema_roles(names: RoleNames, catalog: str, schema: str) -> tuple[Role, Rol
     return (Role(name=read), Role(name=write, member_of=(read,)))
 
 
-def schema_grants(
+def read_write_schema(
     names: RoleNames,
     catalog: str,
     schema: str,
-    table_creators: Collection[RoleName],
+    owner: RoleName,
+    table_creators: Collection[RoleName] = (),
     public_read: bool = False,
-) -> SchemaGrants:
-    """With public_read, every role that can connect to the catalog can read the
+) -> Schema:
+    """The schema with the grants its read and write roles get. The owner is the
+    role that creates the schema and its tables, such as a pipeline's account.
+
+    With public_read, every role that can connect to the catalog can read the
     schema, now and in future, and that cannot be taken back from one role alone."""
     read = names.schema(catalog, schema, RoleType.READ)
     write = names.schema(catalog, schema, RoleType.WRITE)
@@ -63,10 +68,11 @@ def schema_grants(
     select = frozenset({TablePrivilege.SELECT})
     table_write = {TablePrivilege.INSERT, TablePrivilege.UPDATE, TablePrivilege.DELETE}
     sequence_usage = frozenset({SequencePrivilege.USAGE})
-    return SchemaGrants(
-        schema=schema,
+    return Schema(
+        name=schema,
+        owner=owner,
         table_creators=tuple(table_creators),
-        schema_grants=(
+        grants=(
             SchemaGrant(usage, grantee=read),
             *((SchemaGrant(usage, public=True),) if public_read else ()),
         ),

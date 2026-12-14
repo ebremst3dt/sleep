@@ -2,6 +2,7 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Iterable
 from typing import Annotated
+from psycopg import sql
 from postgres.constants import PostgresConstants
 
 # The n in CONNECTION LIMIT n, where 0 allows no connections at all. Python cannot
@@ -31,3 +32,12 @@ def postgres_connection_limit(unlimited: bool, limit: NonNegativeInt | None) -> 
     if limit < 0:
         raise ValueError(f"connection_limit must be zero or more, got {limit}")
     return limit
+
+
+def connection_limit_sql(limit: int) -> sql.Composable:
+    """The number after CONNECTION LIMIT. psycopg writes a negative number with a
+    space in front of it, which would leave two spaces in the statement; -1 is the
+    only negative limit there is."""
+    if limit == PostgresConstants.UNLIMITED_CONNECTIONS:
+        return sql.SQL("-1")
+    return sql.Literal(limit)

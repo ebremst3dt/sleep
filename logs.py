@@ -1,14 +1,15 @@
 from __future__ import annotations
+from datetime import datetime
 from enum import StrEnum
 import logging
 import sys
 from config import Config
 
-# %(name)s is the module, such as reconcile.plan.plan, and %(filename)s:%(lineno)d the
+# %(name)s is the module, such as reconcile.planning.plan, and %(filename)s:%(lineno)d the
 # line in it that the message comes from.
-# %(asctime)s is written with DATE_FORMAT: to the second.
+# Every line starts with the time, to the second: see timestamp.
 DATE_FORMAT = "%Y%m%d %H:%M:%S"
-LOG_FORMAT = "[%(asctime)s] %(levelname)s %(name)s %(filename)s:%(lineno)d: %(message)s"
+LOG_FORMAT = "%(levelname)s %(name)s %(filename)s:%(lineno)d: %(message)s"
 
 
 class Colour(StrEnum):
@@ -18,6 +19,12 @@ class Colour(StrEnum):
     RED = "31"
     GREEN = "32"
     YELLOW = "33"
+    BLUE = "34"
+    # A pale green from the 256 colours: the basic light green, 92, is too close to
+    # GREEN in many terminal themes.
+    LIGHT_GREEN = "38;5;157"
+    LIGHT_BLUE = "94"
+    PINK = "38;5;213"  # from the 256 colours: the basic 16 have no pink
 
 
 def coloured(text: str, colour: Colour) -> str:
@@ -26,26 +33,41 @@ def coloured(text: str, colour: Colour) -> str:
     return f"\033[{colour}m{text}\033[0m"
 
 
-class _WarningsInYellow(logging.Formatter):
+def timestamp(moment: datetime, colour: bool) -> str:
+    """What every row starts with, such as [20261209 10:15:02]. Light blue with colour,
+    which is only for a terminal."""
+    text = f"[{moment:{DATE_FORMAT}}]"
+    return coloured(text, Colour.LIGHT_BLUE) if colour else text
+
+
+class _ColouredOnTerminal(logging.Formatter):
+    """Puts the timestamp in front of each line. On a terminal the timestamp is
+    light blue, a warning is yellow, and a message about an orphaned role, which
+    is logged with extra={"orphaned": True}, is pink."""
+
     def format(self, record: logging.LogRecord) -> str:
+        colour = sys.stderr.isatty()
         line = super().format(record)
-        if record.levelno == logging.WARNING and sys.stderr.isatty():
-            return coloured(line, Colour.YELLOW)
-        return line
+        if colour and getattr(record, "orphaned", False):
+            line = coloured(line, Colour.PINK)
+        elif colour and record.levelno == logging.WARNING:
+            line = coloured(line, Colour.YELLOW)
+        return f"{timestamp(datetime.fromtimestamp(record.created), colour)} {line}"
 
 
 def setup_logging(config: Config) -> None:
     """Sends log messages to stderr: INFO and above, and also DEBUG for everything
     when config.debug is set, or for one step when its own setting is. On a terminal
-    a warning is yellow. Call it once, when the program starts."""
+    the timestamp is light blue, a warning is yellow and an orphaned role is pink. Call
+    it once, when the program starts."""
     handler = logging.StreamHandler(sys.stderr)
-    handler.setFormatter(_WarningsInYellow(LOG_FORMAT, datefmt=DATE_FORMAT))
+    handler.setFormatter(_ColouredOnTerminal(LOG_FORMAT))
     logging.basicConfig(
         level=logging.DEBUG if config.debug else logging.INFO, handlers=[handler]
     )
     if config.debug_read:
-        logging.getLogger("reconcile.read").setLevel(logging.DEBUG)
+        logging.getLogger("reconcile.reading").setLevel(logging.DEBUG)
     if config.debug_plan:
-        logging.getLogger("reconcile.plan").setLevel(logging.DEBUG)
+        logging.getLogger("reconcile.planning").setLevel(logging.DEBUG)
     if config.debug_apply:
         logging.getLogger("reconcile.apply").setLevel(logging.DEBUG)

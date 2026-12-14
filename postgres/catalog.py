@@ -6,9 +6,10 @@ from psycopg import sql
 from columns import column
 from postgres.grants import grantee_sql, require_declared_grantees, require_grantee
 from postgres.role import RoleName, require_role_name
-from postgres.schema import Schema, SchemaGrants
+from postgres.schema import Schema
 from validation import (
     NonNegativeInt,
+    connection_limit_sql,
     postgres_connection_limit,
     require_unique_names,
 )
@@ -84,17 +85,13 @@ class Catalog:
     is_template: bool = field(default=False, metadata=column("datistemplate"))
     # GRANT ... ON DATABASE
     grants: tuple[CatalogGrant, ...] = field(default=(), metadata=column("datacl"))
-    schemas: tuple[Schema, ...] = ()  # CREATE SCHEMA, run while connected to it
-    # GRANT and ALTER DEFAULT PRIVILEGES for schemas that already exist; run while
-    # connected to this catalog.
-    schema_grants: tuple[SchemaGrants, ...] = ()
+    # The schemas in the catalog that privileges are declared for, with CREATE SCHEMA
+    # for one that is missing. Their statements run while connected to this catalog.
+    schemas: tuple[Schema, ...] = ()
     comment: str | None = None  # COMMENT ON DATABASE
 
     def __post_init__(self) -> None:
         require_unique_names("schema", (schema.name for schema in self.schemas))
-        require_unique_names(
-            "schema grants", (grants.schema for grants in self.schema_grants)
-        )
         postgres_connection_limit(self.unlimited_connections, self.connection_limit)
         require_declared_grantees(grant.grantee for grant in self.grants)
         if self.owner is not None:
@@ -107,12 +104,7 @@ class Catalog:
                 "but the config does not allow public"
             )
         public_schemas = [
-            *(schema.name for schema in self.schemas if schema.has_public_grant()),
-            *(
-                grants.schema
-                for grants in self.schema_grants
-                if grants.has_public_grant()
-            ),
+            schema.name for schema in self.schemas if schema.has_public_grant()
         ]
         if public_schemas:
             raise ValueError(
@@ -124,11 +116,11 @@ class Catalog:
         return [grant.grant_statement(self.name) for grant in self.grants]
 
     def grant_schema_statements(self) -> list[sql.Composed]:
-        """Every schema named in schema_grants must exist when these run."""
+        """Every schema in schemas must exist when these run."""
         return [
             statement
-            for grants in self.schema_grants
-            for statement in grants.grant_statements()
+            for schema in self.schemas
+            for statement in schema.grant_statements()
         ]
 
     def create_catalog_statements(self) -> list[sql.Composed]:
@@ -149,7 +141,9 @@ class Catalog:
             template = sql.Identifier(self.template)
             options.append(sql.SQL("TEMPLATE = {}").format(template))
         options += [
-            option("CONNECTION LIMIT = {}", connection_limit),
+            sql.SQL("CONNECTION LIMIT = {}").format(
+                connection_limit_sql(connection_limit)
+            ),
             option("ALLOW_CONNECTIONS = {}", self.allow_connections),
             option("IS_TEMPLATE = {}", self.is_template),
         ]

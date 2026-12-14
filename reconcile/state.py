@@ -49,8 +49,10 @@ class ClusterState:
     # pg_roles, by rolname: the environment's roles. member_of is filled from
     # pg_auth_members, without the memberships that only carry the ADMIN option.
     roles: dict[RoleName, Role]
-    # pg_shdepend says the role owns something, in any catalog.
-    roles_owning_objects: frozenset[RoleName]
+    # pg_shdepend: what each role owns, in any catalog, as its type and its name with
+    # the schema, such as "table raw.orders". What it owns in another catalog is only
+    # "objects in catalog X". A role that owns nothing is not in here.
+    owned_objects: dict[RoleName, tuple[str, ...]]
     # pg_shdepend says the role holds privileges in a catalog other than the
     # connected one.
     roles_used_in_other_catalogs: frozenset[RoleName]

@@ -2,6 +2,7 @@ from __future__ import annotations
 import logging
 from postgres.cluster import Cluster
 from reconcile.change import AddMembership, RemoveMembership
+from reconcile.planning.roles import undroppable_roles
 from reconcile.state import ClusterState
 
 logger = logging.getLogger(__name__)
@@ -27,14 +28,21 @@ def plan_membership_additions(
 def plan_membership_removals(
     cluster: Cluster, state: ClusterState
 ) -> list[RemoveMembership]:
-    """Only the memberships that declared roles have and should not."""
+    """The memberships that declared roles have and should not, and every membership
+    of an undeclared role that cannot be dropped, which locks it out. Not those of
+    an undeclared role that is dropped: DROP ROLE ends them."""
     declared_roles = {role.name: role for role in cluster.roles}
+    undroppable = undroppable_roles(cluster, state)
     changes: list[RemoveMembership] = []
     for member, existing_role in sorted(state.roles.items()):
-        if member not in declared_roles:
+        if member in declared_roles:
+            keep = declared_roles[member].member_of
+        elif member in undroppable:
+            keep = ()
+        else:
             continue
         for parent in sorted(existing_role.member_of):
-            if parent in declared_roles[member].member_of:
+            if parent in keep:
                 continue
             changes.append(RemoveMembership(member, parent))
     return changes

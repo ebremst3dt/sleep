@@ -8,7 +8,11 @@ from typing import LiteralString
 from psycopg import sql
 from columns import column
 from postgres.constants import PostgresConstants
-from validation import NonNegativeInt, postgres_connection_limit
+from validation import (
+    NonNegativeInt,
+    connection_limit_sql,
+    postgres_connection_limit,
+)
 
 
 # This library's own rule, stricter than PostgreSQL, which accepts anything inside
@@ -161,7 +165,7 @@ class Role:
             RoleAttribute.REPLICATION: flag(self.replication, "REPLICATION"),
             RoleAttribute.BYPASS_RLS: flag(self.bypass_rls, "BYPASSRLS"),
             RoleAttribute.CONNECTION_LIMIT: sql.SQL("CONNECTION LIMIT {}").format(
-                sql.Literal(self.postgres_connection_limit())
+                connection_limit_sql(self.postgres_connection_limit())
             ),
             RoleAttribute.VALID_UNTIL: sql.SQL("VALID UNTIL {}").format(
                 sql.Literal(valid_until)

@@ -131,7 +131,7 @@ flowchart TD
     subgraph loop["Reconcile, once a minute"]
         platform["reconcile_platform: every cluster that is due"]
         cluster["reconcile_cluster: one cluster"]
-        roles["1. reconcile_roles"]
+        roles["1. reconcile_cluster_roles"]
         catalogs["2. reconcile_catalog, for each declared catalog"]
         cleanup["3. drop_undeclared_roles"]
         platform --> cluster --> roles --> catalogs --> cleanup

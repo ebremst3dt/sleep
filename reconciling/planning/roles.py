@@ -1,6 +1,6 @@
 from __future__ import annotations
 import logging
-from postgres.cluster import RoleDeclaration
+from postgres.cluster import ClusterRoleDeclaration
 from postgres.role import Role, RoleAttribute, RoleName
 from reconciling.change import (
     AlterRole,
@@ -15,21 +15,23 @@ logger = logging.getLogger(__name__)
 
 
 def plan_role_creations(
-    role_declaration: RoleDeclaration, state: ClusterState
+    cluster_role_declaration: ClusterRoleDeclaration,
+    cluster_state: ClusterState,
 ) -> list[CreateRole]:
     return [
         CreateRole(role=role)
-        for role in role_declaration.roles_in_creation_order()
-        if role.name not in state.roles
+        for role in cluster_role_declaration.roles_in_creation_order()
+        if role.name not in cluster_state.roles
     ]
 
 
 def plan_role_alterations(
-    role_declaration: RoleDeclaration, state: ClusterState
+    cluster_role_declaration: ClusterRoleDeclaration,
+    cluster_state: ClusterState,
 ) -> list[AlterRole]:
     changes: list[AlterRole] = []
-    for role in role_declaration.roles_in_creation_order():
-        existing_role = state.roles.get(role.name)
+    for role in cluster_role_declaration.roles_in_creation_order():
+        existing_role = cluster_state.roles.get(role.name)
         if existing_role is None:
             continue
         changed = _changed_attributes(role=role, existing_role=existing_role)
@@ -44,15 +46,16 @@ def plan_role_alterations(
 
 
 def plan_role_comments(
-    role_declaration: RoleDeclaration, state: ClusterState
+    cluster_role_declaration: ClusterRoleDeclaration,
+    cluster_state: ClusterState,
 ) -> list[CommentOnRole]:
     """Only with compare_role_comments, and only for a role that declares a
     comment: one without keeps the comment it has."""
-    if not role_declaration.config.compare_role_comments:
+    if not cluster_role_declaration.config.compare_role_comments:
         return []
     changes: list[CommentOnRole] = []
-    for role in role_declaration.roles_in_creation_order():
-        existing_role = state.roles.get(role.name)
+    for role in cluster_role_declaration.roles_in_creation_order():
+        existing_role = cluster_state.roles.get(role.name)
         if existing_role is None or role.comment is None:
             continue
         if role.comment == existing_role.comment:
@@ -63,15 +66,16 @@ def plan_role_comments(
 
 
 def plan_role_settings(
-    role_declaration: RoleDeclaration, state: ClusterState
+    cluster_role_declaration: ClusterRoleDeclaration,
+    cluster_state: ClusterState,
 ) -> list[SetRoleSettings]:
     """Only with compare_role_settings. A setting the role has and that is not
     declared is left as it is."""
-    if not role_declaration.config.compare_role_settings:
+    if not cluster_role_declaration.config.compare_role_settings:
         return []
     changes: list[SetRoleSettings] = []
-    for role in role_declaration.roles_in_creation_order():
-        existing_role = state.roles.get(role.name)
+    for role in cluster_role_declaration.roles_in_creation_order():
+        existing_role = cluster_state.roles.get(role.name)
         if existing_role is None:
             continue
         stored = {name.lower(): value for name, value in existing_role.config.items()}
@@ -88,22 +92,27 @@ def plan_role_settings(
 
 
 def undeclared_roles(
-    role_declaration: RoleDeclaration, state: ClusterState
+    cluster_role_declaration: ClusterRoleDeclaration,
+    cluster_state: ClusterState,
 ) -> list[RoleName]:
     """The roles that are in the cluster and not declared."""
-    declared = {role.name for role in role_declaration.roles}
-    return [name for name in sorted(state.roles) if name not in declared]
+    declared = {role.name for role in cluster_role_declaration.roles}
+    return [name for name in sorted(cluster_state.roles) if name not in declared]
 
 
 def plan_role_lock_outs(
-    role_declaration: RoleDeclaration, state: ClusterState
+    cluster_role_declaration: ClusterRoleDeclaration,
+    cluster_state: ClusterState,
 ) -> list[LockOutRole]:
     """Every undeclared role that can log in. Their memberships are taken away by
     plan_membership_removals."""
     return [
         LockOutRole(name=name)
-        for name in undeclared_roles(role_declaration=role_declaration, state=state)
-        if state.roles[name].login
+        for name in undeclared_roles(
+            cluster_role_declaration=cluster_role_declaration,
+            cluster_state=cluster_state,
+        )
+        if cluster_state.roles[name].login
     ]
 
 

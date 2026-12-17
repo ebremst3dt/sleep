@@ -153,7 +153,7 @@ CREATE TABLE IF NOT EXISTS {schema}.reconcile_step (
     success boolean NOT NULL,
     -- Why it failed. NULL = it did not.
     error text,
-    -- reconciling.planning.summary.PlanSummary as JSON. NULL = it failed before
+    -- reconciling.planning.plan.PlanSummary as JSON. NULL = it failed before
     -- there was a plan.
     plan jsonb,
     CHECK ((part = 'catalog') = (catalog IS NOT NULL)),

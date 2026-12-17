@@ -28,15 +28,11 @@ class DefaultPrivilegesKey:
 
 @dataclass(frozen=True)
 class ClusterState:
-    """What the roles of one cluster and environment, and their privileges in the connected catalog,
-    were at the moment they were read.
+    """What the roles of one cluster and environment were at the moment they were read.
 
     Only roles whose name starts with the prefix of role_names.RoleNames, and
-    passes require_role_name, are read, with the memberships and privileges they
-    hold, and the privileges PUBLIC holds. Of every other role only the name is read.
-
-    The privileges an owner has on what it owns are left out: they come with
-    ownership and are not grants to add or take back.
+    passes require_role_name, are read, with their memberships and what they own. Of
+    every other role only the name is read.
     """
 
     # No PostgreSQL equivalent: what the role names of the environment that was read
@@ -62,7 +58,24 @@ class ClusterState:
     # at exists: those outside the environment, and those in it whose name does
     # not pass require_role_name.
     other_roles: frozenset[str]
-    catalog: str  # current_database(): the catalog the grants below are in
+    # current_database(): the catalog it was read in, which owned_objects and
+    # owned_in_catalog depend on.
+    catalog: str
+
+
+@dataclass(frozen=True)
+class CatalogState:
+    """What there was in one catalog at the moment it was read, and the privileges that
+    the roles of one environment had there: those of a ClusterState, and PUBLIC.
+
+    The privileges an owner has on what it owns are left out: they come with
+    ownership and are not grants to add or take back.
+    """
+
+    # No PostgreSQL equivalent: what the role names of the environment that was read
+    # start with, such as slp_local_dev_.
+    prefix: str
+    catalog: str  # current_database(): the catalog that was read
     # A grant below is what one grantee holds on one object: the object is the key
     # it is stored under, and the grant has every privilege the grantee holds on it.
     # Whether a privilege may be granted on (WITH GRANT OPTION) is not read.

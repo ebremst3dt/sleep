@@ -15,17 +15,17 @@ from reconciling.planning.compare import (
     compare_privileges,
     held_privileges_of,
 )
-from reconciling.state import ClusterState, DefaultPrivilegesKey
+from reconciling.state import CatalogState, DefaultPrivilegesKey
 
 
-def table_creators(declared: Schema, state: ClusterState) -> list[str]:
+def table_creators(declared: Schema, catalog_state: CatalogState) -> list[str]:
     """The roles whose default privileges in the schema are planned: those declared
     as table creators and those that have default privileges there already."""
     existing_creators = {
         key.creator
         for key in (
-            *state.default_table_grants,
-            *state.default_sequence_grants,
+            *catalog_state.default_table_grants,
+            *catalog_state.default_sequence_grants,
         )
         if key.schema == declared.name
     }
@@ -33,13 +33,13 @@ def table_creators(declared: Schema, state: ClusterState) -> list[str]:
 
 
 def plan_privileges(
-    catalog: Catalog, state: ClusterState, create_schemas: bool
+    catalog: Catalog, catalog_state: CatalogState, create_schemas: bool
 ) -> list[CreateSchema | GrantPrivileges | RevokePrivileges]:
     """The grants and revokes for the catalog, which must be the connected one, and its
     declared schemas.
 
     A declared schema that does not exist yet is created, with its grants, when
-    create_schemas is set. Otherwise nothing is planned for it, and Plan.for_catalog
+    create_schemas is set. Otherwise nothing is planned for it, and CatalogPlan
     warns about it."""
     changes: list[CreateSchema | GrantPrivileges | RevokePrivileges] = []
     target = PrivilegeTarget(kind=TargetKind.CATALOG, name=catalog.name)
@@ -49,7 +49,7 @@ def plan_privileges(
             GranteePrivileges(grantee=g.grantee, privileges=g.privileges)
             for g in catalog.grants
         ],
-        held_privileges=[held_privileges_of(grants=state.catalog_grants)],
+        held_privileges=[held_privileges_of(grants=catalog_state.catalog_grants)],
     )
     for missing in difference.to_grant:
         grant = CatalogGrant(
@@ -63,24 +63,24 @@ def plan_privileges(
         changes.append(RevokePrivileges(grant=grant, target=target))
 
     for declared in catalog.schemas:
-        if declared.name not in state.schemas:
+        if declared.name not in catalog_state.schemas:
             if not create_schemas:
                 continue
             # Nothing is held on a schema that does not exist, so everything
             # declared for it is granted below.
             changes.append(CreateSchema(schema=declared))
-        changes += plan_schema(declared=declared, state=state)
-        changes += plan_tables(declared=declared, state=state)
-        changes += plan_sequences(declared=declared, state=state)
-        for creator in table_creators(declared=declared, state=state):
+        changes += plan_schema(declared=declared, catalog_state=catalog_state)
+        changes += plan_tables(declared=declared, catalog_state=catalog_state)
+        changes += plan_sequences(declared=declared, catalog_state=catalog_state)
+        for creator in table_creators(declared=declared, catalog_state=catalog_state):
             changes += plan_default_privileges(
-                declared=declared, creator=creator, state=state
+                declared=declared, creator=creator, catalog_state=catalog_state
             )
     return changes
 
 
 def plan_schema(
-    declared: Schema, state: ClusterState
+    declared: Schema, catalog_state: CatalogState
 ) -> list[GrantPrivileges | RevokePrivileges]:
     changes: list[GrantPrivileges | RevokePrivileges] = []
     schema = declared.name
@@ -92,7 +92,7 @@ def plan_schema(
             for g in declared.grants
         ],
         held_privileges=[
-            held_privileges_of(grants=state.schema_grants.get(schema, ()))
+            held_privileges_of(grants=catalog_state.schema_grants.get(schema, ()))
         ],
     )
     for missing in difference.to_grant:
@@ -109,7 +109,7 @@ def plan_schema(
 
 
 def plan_tables(
-    declared: Schema, state: ClusterState
+    declared: Schema, catalog_state: CatalogState
 ) -> list[GrantPrivileges | RevokePrivileges]:
     changes: list[GrantPrivileges | RevokePrivileges] = []
     schema = declared.name
@@ -121,8 +121,8 @@ def plan_tables(
             for g in declared.table_grants
         ],
         held_privileges=[
-            held_privileges_of(grants=state.table_grants.get(table, ()))
-            for table in sorted(state.tables)
+            held_privileges_of(grants=catalog_state.table_grants.get(table, ()))
+            for table in sorted(catalog_state.tables)
             if table.schema == schema
         ],
     )
@@ -140,7 +140,7 @@ def plan_tables(
 
 
 def plan_sequences(
-    declared: Schema, state: ClusterState
+    declared: Schema, catalog_state: CatalogState
 ) -> list[GrantPrivileges | RevokePrivileges]:
     changes: list[GrantPrivileges | RevokePrivileges] = []
     schema = declared.name
@@ -152,8 +152,8 @@ def plan_sequences(
             for g in declared.sequence_grants
         ],
         held_privileges=[
-            held_privileges_of(grants=state.sequence_grants.get(sequence, ()))
-            for sequence in sorted(state.sequences)
+            held_privileges_of(grants=catalog_state.sequence_grants.get(sequence, ()))
+            for sequence in sorted(catalog_state.sequences)
             if sequence.schema == schema
         ],
     )
@@ -171,7 +171,7 @@ def plan_sequences(
 
 
 def plan_default_privileges(
-    declared: Schema, creator: str, state: ClusterState
+    declared: Schema, creator: str, catalog_state: CatalogState
 ) -> list[GrantPrivileges | RevokePrivileges]:
     """For the tables and sequences that creator creates in the schema from now
     on. A creator that is no longer declared as one has nothing wanted, so what it
@@ -183,7 +183,7 @@ def plan_default_privileges(
     changes: list[GrantPrivileges | RevokePrivileges] = []
     is_creator = creator in declared.creators()
 
-    on_tables = state.default_table_grants.get(key, ())
+    on_tables = catalog_state.default_table_grants.get(key, ())
     tables = PrivilegeTarget(kind=TargetKind.TABLES, name=schema, creator=creator_name)
     table_difference = compare_privileges(
         target=tables,
@@ -205,7 +205,7 @@ def plan_default_privileges(
         grant = TableGrant(privileges=unwanted.privileges, grantee=unwanted.grantee)
         changes.append(RevokePrivileges(grant=grant, target=tables))
 
-    on_sequences = state.default_sequence_grants.get(key, ())
+    on_sequences = catalog_state.default_sequence_grants.get(key, ())
     sequences = PrivilegeTarget(
         kind=TargetKind.SEQUENCES, name=schema, creator=creator_name
     )

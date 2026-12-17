@@ -11,7 +11,7 @@ import pytest
 from api import app as api
 from config import Config
 from postgres.catalog import Catalog
-from postgres.cluster import Cluster, ClusterDeclaration, RoleDeclaration
+from postgres.cluster import Cluster, ClusterDeclaration, ClusterRoleDeclaration
 from postgres.password import hash_password
 from postgres.role import Role
 from postgres.schema import Schema
@@ -21,7 +21,7 @@ from reconciling import reconcile
 from store.results import (
     ReconcileClusterResult,
     ReconcilePlatformResult,
-    ReconcileRoleResult,
+    ReconcileClusterRoleResult,
     Steps,
 )
 from store.store import Store
@@ -327,12 +327,14 @@ def test_an_edit_during_a_reconcile_waits_for_the_next(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Else the catalogs would grant to a role that the roles step did not create."""
-    reconcile_roles = reconcile.reconcile_roles
+    reconcile_cluster_roles = reconcile.reconcile_cluster_roles
 
     def edit_after_the_roles(
-        cluster: Cluster, role_declaration: RoleDeclaration
-    ) -> ReconcileRoleResult:
-        result = reconcile_roles(cluster=cluster, role_declaration=role_declaration)
+        cluster: Cluster, cluster_role_declaration: ClusterRoleDeclaration
+    ) -> ReconcileClusterRoleResult:
+        result = reconcile_cluster_roles(
+            cluster=cluster, cluster_role_declaration=cluster_role_declaration
+        )
         with psycopg.connect() as connection:
             connection.execute(
                 "INSERT INTO zzz_store.catalog (cluster, name) VALUES ('local', 'new')"
@@ -340,7 +342,7 @@ def test_an_edit_during_a_reconcile_waits_for_the_next(
         return result
 
     with monkeypatch.context() as patch:
-        patch.setattr(reconcile, "reconcile_roles", edit_after_the_roles)
+        patch.setattr(reconcile, "reconcile_cluster_roles", edit_after_the_roles)
         during = api.reconcile_now(cluster_name="local")
     after = api.reconcile_now(cluster_name="local")
     assert [step.catalog for step in during.catalogs] == [CATALOG]

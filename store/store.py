@@ -27,7 +27,7 @@ from store.results import (
     PLAN_JSON,
     DropRoleResult,
     ReconcileCatalogResult,
-    ReconcileRoleResult,
+    ReconcileClusterRoleResult,
     ReconcileClusterResult,
     Result,
     StepPart,
@@ -340,7 +340,7 @@ class Store:
         cluster: str,
         started_at: datetime,
         finished_at: datetime,
-        reconcile_role_result: ReconcileRoleResult,
+        reconcile_cluster_role_result: ReconcileClusterRoleResult,
         reconcile_catalog_results: Sequence[ReconcileCatalogResult] = (),
         drop_role_result: DropRoleResult | None = None,
     ) -> ReconcileClusterResult:
@@ -354,7 +354,9 @@ class Store:
             raise RuntimeError("the id of the new result was not returned")
         (id,) = row
         self._save_step(
-            reconcile_result=id, part=StepPart.ROLES, result=reconcile_role_result
+            reconcile_result=id,
+            part=StepPart.ROLES,
+            result=reconcile_cluster_role_result,
         )
         for reconcile_catalog_result in reconcile_catalog_results:
             self._save_step(
@@ -371,7 +373,7 @@ class Store:
             cluster=cluster,
             started_at=started_at,
             finished_at=finished_at,
-            roles=reconcile_role_result,
+            roles=reconcile_cluster_role_result,
             catalogs=tuple(reconcile_catalog_results),
             cleanup=drop_role_result,
         )
@@ -425,7 +427,7 @@ class Store:
         self, rows: Sequence[tuple[int, str, datetime, datetime]]
     ) -> list[ReconcileClusterResult]:
         """Each row is the id, cluster, started_at and finished_at of a result."""
-        roles: dict[int, ReconcileRoleResult] = {}
+        roles: dict[int, ReconcileClusterRoleResult] = {}
         cleanups: dict[int, DropRoleResult] = {}
         catalogs: dict[int, list[ReconcileCatalogResult]] = {id: [] for id, *_ in rows}
         for (
@@ -462,7 +464,7 @@ class Store:
                 )
                 continue
             if part == StepPart.ROLES:
-                roles[reconcile_result] = ReconcileRoleResult(
+                roles[reconcile_result] = ReconcileClusterRoleResult(
                     started_at=started_at,
                     finished_at=finished_at,
                     success=success,

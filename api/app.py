@@ -47,7 +47,7 @@ async def _reconcile_forever() -> None:
             await asyncio.to_thread(_reconcile_due_clusters)
         except Exception:
             # Such as a store that cannot be reached: try again at the next check.
-            logger.exception("reconciling the clusters that were due failed")
+            logger.exception("failed to reconcile the clusters that were due")
         await asyncio.sleep(_SECONDS_BETWEEN_CHECKS)
 
 

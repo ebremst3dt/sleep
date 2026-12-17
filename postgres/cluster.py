@@ -58,9 +58,9 @@ class Cluster:
 
 
 @dataclass(frozen=True)
-class RoleDeclaration:
+class ClusterRoleDeclaration:
     """No PostgreSQL equivalent: the part of a ClusterDeclaration that is about roles,
-    which checks it: see ClusterDeclaration.role_declaration."""
+    which checks it: see ClusterDeclaration.cluster_role_declaration."""
 
     cluster: str  # the Cluster's name, which is part of every role's name
     config: Config
@@ -114,11 +114,13 @@ class ClusterDeclaration:
         self._require_no_admin_with_access()
 
     @property
-    def role_declaration(self) -> RoleDeclaration:
-        return RoleDeclaration(cluster=self.name, config=self.config, roles=self.roles)
+    def cluster_role_declaration(self) -> ClusterRoleDeclaration:
+        return ClusterRoleDeclaration(
+            cluster=self.name, config=self.config, roles=self.roles
+        )
 
     def _require_configured_names(self) -> None:
-        role_names = self.role_declaration.role_names
+        role_names = self.cluster_role_declaration.role_names
         for role in self.roles:
             role_names.require(name=role.name, login=role.login)
 
@@ -209,7 +211,7 @@ class ClusterDeclaration:
     def create_role_statements(self) -> list[sql.Composed]:
         return [
             statement
-            for role in self.role_declaration.roles_in_creation_order()
+            for role in self.cluster_role_declaration.roles_in_creation_order()
             for statement in role.create_statements()
         ]
 

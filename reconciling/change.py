@@ -314,18 +314,21 @@ class DropRole:
         )
 
 
-# No PostgreSQL equivalent: any one change a plan can hold.
-type Change = (
+# No PostgreSQL equivalent: a change to the cluster's roles and memberships, in a ClusterRolePlan.
+type ClusterRoleChange = (
     CreateRole
     | AlterRole
     | CommentOnRole
     | SetRoleSettings
     | AddMembership
-    | CreateSchema
-    | GrantPrivileges
-    | RevokePrivileges
-    | TakeBackPrivileges
     | LockOutRole
     | RemoveMembership
-    | DropRole
 )
+
+# No PostgreSQL equivalent: a change in one catalog, in a CatalogPlan.
+type CatalogChange = (
+    CreateSchema | GrantPrivileges | RevokePrivileges | TakeBackPrivileges
+)
+
+# No PostgreSQL equivalent: any one change a plan can hold.
+type Change = ClusterRoleChange | CatalogChange | DropRole

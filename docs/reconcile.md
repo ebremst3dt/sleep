@@ -9,9 +9,9 @@ catalog, so each level has its own plan, and its own transaction. One
 
 | Step | Plan | What it does |
 | --- | --- | --- |
-| 1. Roles | `Plan.for_roles` | Creates and alters roles, adds and removes memberships, and locks the roles that are not declared. |
-| 2. Catalogs | `Plan.for_catalog`, in each declared catalog | Schemas, grants and revokes. Takes back what roles that are not declared hold there. |
-| 3. Cleanup | `Plan.for_cleanup` | Drops the roles that are not declared. |
+| 1. Roles | `ClusterRolePlan.make` | Creates and alters roles, adds and removes memberships, and locks the roles that are not declared. |
+| 2. Catalogs | `CatalogPlan.make`, in each declared catalog | Schemas, grants and revokes. Takes back what roles that are not declared hold there. |
+| 3. Cleanup | `DropRolePlan.make` | Drops the roles that are not declared. |
 
 A role that is no longer declared loses its access in the first step, whatever happens in the
 catalogs. It is dropped last, because PostgreSQL refuses to drop a role that still holds
@@ -22,24 +22,36 @@ privileges in some catalog.
 connection to it. The roles are the part of the declaration that every plan needs:
 
 ```python
-role_declaration = cluster_declaration.role_declaration
-state = read_cluster_state(names=role_declaration.role_names, connection=connection)
-plan = Plan.for_catalog(role_declaration=role_declaration, catalog=catalog, state=state)
-print(plans_text(plans=[plan]))
-plan.apply(connection=connection)
+cluster_role_declaration = cluster_declaration.cluster_role_declaration
+role_names = cluster_role_declaration.role_names
+cluster_state = read_cluster_state(names=role_names, connection=connection)
+catalog_state = read_catalog_state(names=role_names, connection=connection)
+catalog_plan = CatalogPlan.make(
+    cluster_role_declaration=cluster_role_declaration,
+    catalog=catalog,
+    cluster_state=cluster_state,
+    catalog_state=catalog_state,
+)
+print(plans_text(plans=[catalog_plan]))
+catalog_plan.apply(connection=connection)
 ```
 
 | In each step | Needs a Postgres connection | What happens | Where |
 | --- | --- | --- | --- |
 | 1. Validate | No | The declaration is checked against itself as it is built. | `Role`, `ClusterDeclaration`, `require_role_name` |
-| 2. Read | Yes, read-only | Fetch the environment's roles, and the memberships and privileges they hold now. | `read_cluster_state` |
-| 3. Plan | No | Compare and list the changes needed. Refuse if it cannot work. | `Plan` |
+| 2. Read | Yes, read-only | Fetch the environment's roles and memberships, and for a catalog also its schemas and the privileges they hold in it. | `read_cluster_state`, `read_catalog_state` |
+| 3. Plan | No | Compare and list the changes needed. Refuse if it cannot work. | `make` of the plan |
 | 4. Apply | Yes, writes | Run the changes in one transaction. | `Plan.apply` |
+
+The declaration is loaded once for the whole reconcile, but each step reads the cluster again,
+right before it changes anything. `DROP OWNED BY`, which takes the privileges back from a role that
+is not declared, also drops what the role owns. An older reading could miss a table that the role
+created after it.
 
 ## PostgreSQL versions
 
 `postgres_version` in the [config](../README.md#configuration) picks the set of read
-queries. `read_cluster_state` refuses a cluster of any other version. Each supported
+queries. Reading refuses a cluster of any other version. Each supported
 version has a file in [reconciling/reading/](../reconciling/reading/), listed in
 [postgres_versions.py](../reconciling/reading/postgres_versions.py). Only 18 is supported.
 
@@ -82,25 +94,25 @@ shown above the catalogs although it is dropped after them.
 
 | Plan | Class | What it holds |
 | --- | --- | --- |
-| Roles | `CreateRole` | The declared `Role`. |
-| Roles | `AlterRole` | The declared `Role` and the `RoleAttribute`s that differ. |
-| Roles | `CommentOnRole` | The declared `Role`. |
-| Roles | `SetRoleSettings` | The declared `Role` and the names of the settings to set. |
-| Roles | `AddMembership` | The member and the role it joins. |
-| Roles | `LockOutRole` | The name of the undeclared role that loses `LOGIN`. |
-| Roles | `RemoveMembership` | The member and the role it leaves. |
-| Catalog | `CreateSchema` | The declared `Schema`. Only with `create_schemas` in the config. |
-| Catalog | `GrantPrivileges` | The grant and its `PrivilegeTarget`: the kind of object, the catalog or schema, and for default privileges the creator. |
-| Catalog | `RevokePrivileges` | The same as `GrantPrivileges`. |
-| Catalog | `TakeBackPrivileges` | The name of the undeclared role that loses every privilege in the catalog. |
-| Cleanup | `DropRole` | The name of the role. |
+| `ClusterRolePlan` | `CreateRole` | The declared `Role`. |
+| `ClusterRolePlan` | `AlterRole` | The declared `Role` and the `RoleAttribute`s that differ. |
+| `ClusterRolePlan` | `CommentOnRole` | The declared `Role`. |
+| `ClusterRolePlan` | `SetRoleSettings` | The declared `Role` and the names of the settings to set. |
+| `ClusterRolePlan` | `AddMembership` | The member and the role it joins. |
+| `ClusterRolePlan` | `LockOutRole` | The name of the undeclared role that loses `LOGIN`. |
+| `ClusterRolePlan` | `RemoveMembership` | The member and the role it leaves. |
+| `CatalogPlan` | `CreateSchema` | The declared `Schema`. Only with `create_schemas` in the config. |
+| `CatalogPlan` | `GrantPrivileges` | The grant and its `PrivilegeTarget`: the kind of object, the catalog or schema, and for default privileges the creator. |
+| `CatalogPlan` | `RevokePrivileges` | The same as `GrantPrivileges`. |
+| `CatalogPlan` | `TakeBackPrivileges` | The name of the undeclared role that loses every privilege in the catalog. |
+| `DropRolePlan` | `DropRole` | The name of the role. |
 
 Every change has a `description`, the line shown above, and `statements`, the SQL
-that makes it. A `Plan` also has:
+that makes it. A plan also has:
 
 | Field | What it holds |
 | --- | --- |
-| `catalog` | The catalog its changes are in. `None` for the roles and the cleanup. |
+| `catalog` | The catalog its changes are in. Only in a `CatalogPlan`. |
 | `orphaned_roles` | Each undeclared role that still owns objects, and what it owns. |
 | `warnings` | What was skipped or left alone, and why, and the catalog it is about, if any. |
 
@@ -178,8 +190,8 @@ that declares no password keeps whatever password it has.
 `plan.apply(connection=connection)` runs every change and commits, or rolls everything back
 if one fails. The connection must not be in autocommit mode.
 
-A plan is refused before anything runs if it cannot work. `Plan.for_roles` refuses a role that
-is a member of one that is neither declared nor in the cluster. `Plan.for_catalog` refuses a
+A plan is refused before anything runs if it cannot work. `ClusterRolePlan.make` refuses a role that
+is a member of one that is neither declared nor in the cluster. `CatalogPlan.make` refuses a
 schema with such a table creator, and a state that was read in another catalog than the given one.
 
 The steps are not one transaction together. If a catalog fails, the changes to the roles stay, and
@@ -188,7 +200,7 @@ new roles lack their grants in that catalog until it succeeds.
 ## Orphaned roles
 
 A role that is not declared and still owns objects is orphaned: PostgreSQL refuses
-to drop it, and nothing declares who its tables should belong to. `Plan.for_roles` locks it
+to drop it, and nothing declares who its tables should belong to. `ClusterRolePlan.make` locks it
 and raises it in three places, so that someone decides what happens to what it
 owns:
 

@@ -42,10 +42,17 @@ from postgres.password import hash_password
 from postgres.role import Role, RoleName
 from postgres.schema import SchemaGrant, SchemaPrivilege
 from reconciling.change import DropRole
-from reconciling.planning.plan import Plan
+from reconciling.planning.catalog_plan import CatalogPlan
+from reconciling.planning.drop_role_plan import DropRolePlan
+from reconciling.planning.cluster_role_plan import ClusterRolePlan
 from reconciling.planning.text import plans_text
-from reconciling.reading.read import read_cluster_state
-from reconciling.state import ClusterState, DefaultPrivilegesKey, RelationName
+from reconciling.reading.read import read_catalog_state, read_cluster_state
+from reconciling.state import (
+    CatalogState,
+    ClusterState,
+    DefaultPrivilegesKey,
+    RelationName,
+)
 from role_names import RoleNames, RoleType
 from schema_roles import (
     catalog_create_grant,
@@ -164,8 +171,10 @@ def example_declaration(connection: psycopg.Connection) -> ClusterDeclaration:
     )
 
 
-def drifted_state(declaration: ClusterDeclaration) -> ClusterState:
-    """A made-up state, as if it had been read: the cluster as it is declared, and
+def drifted_states(
+    declaration: ClusterDeclaration,
+) -> tuple[ClusterState, CatalogState]:
+    """Made-up states, as if they had been read: the cluster as it is declared, and
     then changed by hand in a few places. Nothing is read from a real cluster."""
     alice, bob = NAMES.human(name="alice"), NAMES.human(name="bob")
     leftover, contractor = NAMES.group(name="leftover"), NAMES.human(name="contractor")
@@ -203,7 +212,7 @@ def drifted_state(declaration: ClusterDeclaration) -> ClusterState:
     )
     sales = RelationName(schema="marts", name="sales")
     truncate = frozenset({TablePrivilege.TRUNCATE})
-    return ClusterState(
+    cluster_state = ClusterState(
         prefix=NAMES.prefix,
         host="db.example.com",
         port=5432,
@@ -219,6 +228,10 @@ def drifted_state(declaration: ClusterDeclaration) -> ClusterState:
             contractor: frozenset({CATALOG}),
         },
         other_roles=frozenset({RoleName("postgres")}),
+        catalog=CATALOG,
+    )
+    catalog_state = CatalogState(
+        prefix=NAMES.prefix,
         catalog=CATALOG,
         # The leftover role may connect, which nothing declares.
         catalog_grants=(
@@ -261,6 +274,7 @@ def drifted_state(declaration: ClusterDeclaration) -> ClusterState:
             ): marts.sequence_grants,
         },
     )
+    return cluster_state, catalog_state
 
 
 # What drift creates in the cluster that is not declared.
@@ -374,7 +388,7 @@ def print_statements(declaration: ClusterDeclaration) -> None:
     catalog, and under that each schema. A role is described; a grant is the statement itself."""
     colour = sys.stdout.isatty()
     show(text=coloured(text="Cluster", colour=Colour.BLUE) if colour else "Cluster")
-    for role in declaration.role_declaration.roles_in_creation_order():
+    for role in declaration.cluster_role_declaration.roles_in_creation_order():
         show(text=f"  {describe(role=role)}")
     for catalog in declaration.catalogs:
         show()
@@ -391,18 +405,28 @@ def print_statements(declaration: ClusterDeclaration) -> None:
                 show(text=f"      {statement.as_string()}")
 
 
-def print_plans(declaration: ClusterDeclaration, state: ClusterState) -> None:
-    """What reconciling the cluster would do, with one state for all of it."""
-    role_declaration = declaration.role_declaration
+def print_plans(
+    declaration: ClusterDeclaration,
+    cluster_state: ClusterState,
+    catalog_state: CatalogState,
+) -> None:
+    """What reconciling the cluster would do, with the same states for all of it."""
+    cluster_role_declaration = declaration.cluster_role_declaration
     (catalog,) = declaration.catalogs
     plans = (
-        Plan.for_roles(role_declaration=role_declaration, state=state),
-        Plan.for_catalog(
-            role_declaration=role_declaration, catalog=catalog, state=state
+        ClusterRolePlan.make(
+            cluster_role_declaration=cluster_role_declaration,
+            cluster_state=cluster_state,
         ),
-        Plan.for_cleanup(
-            role_declaration=role_declaration,
-            state=state,
+        CatalogPlan.make(
+            cluster_role_declaration=cluster_role_declaration,
+            catalog=catalog,
+            cluster_state=cluster_state,
+            catalog_state=catalog_state,
+        ),
+        DropRolePlan.make(
+            cluster_role_declaration=cluster_role_declaration,
+            cluster_state=cluster_state,
             cleared_catalogs=[CATALOG],
         ),
     )
@@ -414,8 +438,14 @@ if __name__ == "__main__":
     with psycopg.connect() as connection:
         declaration = example_declaration(connection=connection)
         if sys.argv[1:] == ["plan"]:
-            state = read_cluster_state(names=NAMES, connection=connection)  # only reads
-            print_plans(declaration=declaration, state=state)
+            # Only reads.
+            cluster_state = read_cluster_state(names=NAMES, connection=connection)
+            catalog_state = read_catalog_state(names=NAMES, connection=connection)
+            print_plans(
+                declaration=declaration,
+                cluster_state=cluster_state,
+                catalog_state=catalog_state,
+            )
         elif sys.argv[1:] == ["tree"]:
             print_access_trees(declaration=declaration)
         elif sys.argv[1:] == ["drift"]:
@@ -423,8 +453,12 @@ if __name__ == "__main__":
         elif sys.argv[1:] == ["clean"]:
             clean(declaration=declaration, connection=connection)
         elif sys.argv[1:] == ["demo"]:
-            state = drifted_state(declaration=declaration)
-            print_plans(declaration=declaration, state=state)
+            cluster_state, catalog_state = drifted_states(declaration=declaration)
+            print_plans(
+                declaration=declaration,
+                cluster_state=cluster_state,
+                catalog_state=catalog_state,
+            )
         elif sys.argv[1:]:
             for name in sys.argv[1:]:
                 print_access(declaration=declaration, role=RoleName(name))

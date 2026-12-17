@@ -23,7 +23,7 @@ Anything a caller of the API could notice:
 
 This includes changes made indirectly. The routes return classes that live outside
 `api/`, such as `PlanSummary`, `PlannedChange`, `Steps`, `ClusterSettings`, `Platform`,
-`ReconcileClusterResult`, `Result`, `ReconcileRoleResult`, `ReconcileCatalogResult`, `DropRoleResult`, `OrphanedRole` and `PlanWarning`. Editing a field of one of them
+`ReconcileClusterResult`, `Result`, `ReconcileClusterRoleResult`, `ReconcileCatalogResult`, `DropRoleResult`, `OrphanedRole` and `PlanWarning`. Editing a field of one of them
 changes the API.
 
 ## What to do

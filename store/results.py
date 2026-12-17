@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
 from pydantic import TypeAdapter
-from reconciling.planning.summary import PlanSummary
+from reconciling.planning.plan import PlanSummary
 
 # How the plan of a step is stored.
 PLAN_JSON = TypeAdapter(PlanSummary)
@@ -30,7 +30,7 @@ class Result:
 
 
 @dataclass(frozen=True, kw_only=True)
-class ReconcileRoleResult(Result):
+class ReconcileClusterRoleResult(Result):
     """No PostgreSQL equivalent: how the step for the cluster's roles and memberships
     went."""
 
@@ -53,7 +53,7 @@ class Steps:
     """No PostgreSQL equivalent: what reconciling a cluster would do now. A success is
     then only that the plan could be made."""
 
-    roles: ReconcileRoleResult  # the cluster's roles and memberships
+    roles: ReconcileClusterRoleResult  # the cluster's roles and memberships
     # One for each declared catalog. Empty when the step for the roles failed: the
     # privileges need the roles.
     catalogs: tuple[ReconcileCatalogResult, ...]
@@ -71,7 +71,7 @@ class ReconcileClusterResult:
     started_at: datetime
     finished_at: datetime
     # The same as in Steps.
-    roles: ReconcileRoleResult
+    roles: ReconcileClusterRoleResult
     catalogs: tuple[ReconcileCatalogResult, ...]
     cleanup: DropRoleResult | None
 

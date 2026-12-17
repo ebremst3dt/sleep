@@ -1,5 +1,6 @@
 from __future__ import annotations
 import logging
+from types import ModuleType
 from datetime import UTC, datetime, timedelta
 from typing import Any, LiteralString
 from collections.abc import Callable, Iterable
@@ -9,7 +10,12 @@ from postgres.constants import PostgresConstants
 from postgres.grants import SequenceGrant, SequencePrivilege, TableGrant, TablePrivilege
 from postgres.role import Role, RoleName, require_role_name
 from postgres.schema import SchemaGrant, SchemaPrivilege
-from reconciling.state import ClusterState, DefaultPrivilegesKey, RelationName
+from reconciling.state import (
+    CatalogState,
+    ClusterState,
+    DefaultPrivilegesKey,
+    RelationName,
+)
 from reconciling.reading.postgres_versions import QUERIES_BY_VERSION
 from role_names import RoleNames
 
@@ -44,20 +50,17 @@ def _datetime(seconds_since_1970: float) -> datetime:
         return datetime.max.replace(tzinfo=UTC)
 
 
-def _held_by_read_roles(
-    rows: list[tuple[Any, ...]], roles: dict[RoleName, Role]
-) -> list[tuple[Any, ...]]:
+def _held_by_environment(rows: list[tuple[Any, ...]]) -> list[tuple[Any, ...]]:
     """The rows of a privilege query whose grantee, the column before the last, is
-    PUBLIC or one of the roles that were read, with that grantee as a RoleName. A
-    role that was left alone keeps what it holds."""
-    names = {name: name for name in roles}
+    PUBLIC or a role that read_cluster_state reads, with that grantee as a
+    RoleName. A role that is left alone keeps what it holds."""
     kept: list[tuple[Any, ...]] = []
     for row in rows:
         *before, grantee, privilege = row
         if grantee is None:
             kept.append(row)
-        elif grantee in names:
-            kept.append((*before, names[grantee], privilege))
+        elif _follows_naming_rule(name=RoleName(grantee)):
+            kept.append((*before, RoleName(grantee), privilege))
     return kept
 
 
@@ -88,28 +91,36 @@ def _public_first(grantee: RoleName | None) -> str:
     return "" if grantee is None else grantee
 
 
+def _queries_for(names: RoleNames, connection: psycopg.Connection) -> ModuleType:
+    """Raises RuntimeError when the cluster is not the PostgreSQL version the config
+    targets."""
+    targeted_version = names.config.postgres_version
+    major_version = connection.info.server_version // 10000
+    if major_version != targeted_version:
+        raise RuntimeError(
+            f"the cluster is PostgreSQL {major_version}, "
+            f"but the config targets PostgreSQL {targeted_version}"
+        )
+    return QUERIES_BY_VERSION[targeted_version]
+
+
+def _connected_catalog(queries: ModuleType, connection: psycopg.Connection) -> str:
+    catalog_row = connection.execute(queries.CATALOG).fetchone()
+    return "" if catalog_row is None else catalog_row[0]
+
+
 def read_cluster_state(
     names: RoleNames, connection: psycopg.Connection
 ) -> ClusterState:
-    """Reads the state of the roles with those names. Only reads: on a connection
-    that is not in autocommit mode this starts a transaction, like any other query.
+    """Reads the roles with those names. Only reads: on a connection that is not in
+    autocommit mode this starts a transaction, like any other query.
 
     Raises RuntimeError before reading anything when the cluster is not the
     PostgreSQL version the config targets.
     """
-    config = names.config
-    major_version = connection.info.server_version // 10000
-    if major_version != config.postgres_version:
-        raise RuntimeError(
-            f"the cluster is PostgreSQL {major_version}, "
-            f"but the config targets PostgreSQL {config.postgres_version}"
-        )
-    queries = QUERIES_BY_VERSION[config.postgres_version]
+    queries = _queries_for(names=names, connection=connection)
     prefix = names.prefix
     environment = {"prefix": prefix}
-    logger.debug(
-        "reading roles that start with %s from PostgreSQL %d", prefix, major_version
-    )
     parents_by_member: dict[str, list[RoleName]] = {}
     for member, parent in sorted(
         _fetch(
@@ -193,51 +204,7 @@ def read_cluster_state(
         if owner not in owned_in_catalog:
             owned_in_catalog[owner] = []
         owned_in_catalog[owner].append(owned)
-    catalog_row = connection.execute(queries.CATALOG).fetchone()
-    catalog = "" if catalog_row is None else catalog_row[0]
-    catalog_privileges = _held_by_read_roles(
-        rows=_fetch(
-            connection=connection,
-            name="CATALOG_PRIVILEGES",
-            query=queries.CATALOG_PRIVILEGES,
-            parameters=environment,
-        ),
-        roles=roles,
-    )
-    schema_privileges = _held_by_read_roles(
-        rows=_fetch(
-            connection=connection,
-            name="SCHEMA_PRIVILEGES",
-            query=queries.SCHEMA_PRIVILEGES,
-            parameters=environment,
-        ),
-        roles=roles,
-    )
-    relations = _fetch(
-        connection=connection,
-        name="RELATIONS",
-        query=queries.RELATIONS,
-        parameters=None,
-    )
-    relation_privileges = _held_by_read_roles(
-        rows=_fetch(
-            connection=connection,
-            name="RELATION_PRIVILEGES",
-            query=queries.RELATION_PRIVILEGES,
-            parameters=environment,
-        ),
-        roles=roles,
-    )
-    default_privileges = _held_by_read_roles(
-        rows=_fetch(
-            connection=connection,
-            name="DEFAULT_PRIVILEGES",
-            query=queries.DEFAULT_PRIVILEGES,
-            parameters=environment,
-        ),
-        roles=roles,
-    )
-    state = ClusterState(
+    cluster_state = ClusterState(
         prefix=prefix,
         host=connection.info.host,
         port=connection.info.port,
@@ -257,6 +224,65 @@ def read_cluster_state(
             )
         )
         | left_alone,
+        catalog=_connected_catalog(queries=queries, connection=connection),
+    )
+    logger.info(
+        "read %d role(s) that start with %s",
+        len(cluster_state.roles),
+        prefix,
+    )
+    return cluster_state
+
+
+def read_catalog_state(
+    names: RoleNames, connection: psycopg.Connection
+) -> CatalogState:
+    """Reads the connected catalog, and the privileges in it of the roles with those
+    names. Only reads, and raises, as read_cluster_state does."""
+    queries = _queries_for(names=names, connection=connection)
+    prefix = names.prefix
+    environment = {"prefix": prefix}
+    catalog = _connected_catalog(queries=queries, connection=connection)
+    catalog_privileges = _held_by_environment(
+        rows=_fetch(
+            connection=connection,
+            name="CATALOG_PRIVILEGES",
+            query=queries.CATALOG_PRIVILEGES,
+            parameters=environment,
+        ),
+    )
+    schema_privileges = _held_by_environment(
+        rows=_fetch(
+            connection=connection,
+            name="SCHEMA_PRIVILEGES",
+            query=queries.SCHEMA_PRIVILEGES,
+            parameters=environment,
+        ),
+    )
+    relations = _fetch(
+        connection=connection,
+        name="RELATIONS",
+        query=queries.RELATIONS,
+        parameters=None,
+    )
+    relation_privileges = _held_by_environment(
+        rows=_fetch(
+            connection=connection,
+            name="RELATION_PRIVILEGES",
+            query=queries.RELATION_PRIVILEGES,
+            parameters=environment,
+        ),
+    )
+    default_privileges = _held_by_environment(
+        rows=_fetch(
+            connection=connection,
+            name="DEFAULT_PRIVILEGES",
+            query=queries.DEFAULT_PRIVILEGES,
+            parameters=environment,
+        ),
+    )
+    catalog_state = CatalogState(
+        prefix=prefix,
         catalog=catalog,
         catalog_grants=_grants(
             held=(
@@ -340,10 +366,5 @@ def read_cluster_state(
             grant_class=SequenceGrant,
         ),
     )
-    logger.info(
-        "read %d role(s) that start with %s in catalog %s",
-        len(state.roles),
-        prefix,
-        state.catalog,
-    )
-    return state
+    logger.info("read %d schema(s) in catalog %s", len(catalog_state.schemas), catalog)
+    return catalog_state

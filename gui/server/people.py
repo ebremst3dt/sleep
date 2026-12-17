@@ -12,7 +12,7 @@ from psycopg import sql
 from psycopg.rows import class_row
 from gui.server.login import User
 from postgres.role import RoleName
-from storing.declaration import PlatformName
+from shared.platform import PlatformName
 
 
 @dataclass(frozen=True)

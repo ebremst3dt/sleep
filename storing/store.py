@@ -12,10 +12,8 @@ from config import Config
 from postgres.cluster import Cluster, ClusterDeclaration
 from postgres.role import Role, RoleName
 from reconciling.writing.change import TargetKind
+from shared.platform import ClusterSettings, Platform, PlatformName
 from storing.declaration import (
-    Platform,
-    PlatformName,
-    ClusterSettings,
     load_catalogs,
     load_membership_admins,
     load_roles,

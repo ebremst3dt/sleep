@@ -91,17 +91,16 @@ def _public_first(grantee: RoleName | None) -> str:
     return "" if grantee is None else grantee
 
 
-def _queries_for(names: RoleNames, connection: psycopg.Connection) -> ModuleType:
-    """Raises RuntimeError when the cluster is not the PostgreSQL version the config
-    targets."""
-    targeted_version = names.config.postgres_version
+def _queries_for(postgres_version: int, connection: psycopg.Connection) -> ModuleType:
+    """Raises RuntimeError when the cluster is not that PostgreSQL version, which is the
+    one the config targets."""
     major_version = connection.info.server_version // 10000
-    if major_version != targeted_version:
+    if major_version != postgres_version:
         raise RuntimeError(
             f"the cluster is PostgreSQL {major_version}, "
-            f"but the config targets PostgreSQL {targeted_version}"
+            f"but the config targets PostgreSQL {postgres_version}"
         )
-    return QUERIES_BY_VERSION[targeted_version]
+    return QUERIES_BY_VERSION[postgres_version]
 
 
 def _connected_catalog(queries: ModuleType, connection: psycopg.Connection) -> str:
@@ -110,7 +109,7 @@ def _connected_catalog(queries: ModuleType, connection: psycopg.Connection) -> s
 
 
 def read_cluster_state(
-    names: RoleNames, connection: psycopg.Connection
+    names: RoleNames, postgres_version: int, connection: psycopg.Connection
 ) -> ClusterState:
     """Reads the roles with those names. Only reads: on a connection that is not in
     autocommit mode this starts a transaction, like any other query.
@@ -118,7 +117,7 @@ def read_cluster_state(
     Raises RuntimeError before reading anything when the cluster is not the
     PostgreSQL version the config targets.
     """
-    queries = _queries_for(names=names, connection=connection)
+    queries = _queries_for(postgres_version=postgres_version, connection=connection)
     prefix = names.prefix
     environment = {"prefix": prefix}
     parents_by_member: dict[str, list[RoleName]] = {}
@@ -232,11 +231,11 @@ def read_cluster_state(
 
 
 def read_catalog_state(
-    names: RoleNames, connection: psycopg.Connection
+    names: RoleNames, postgres_version: int, connection: psycopg.Connection
 ) -> CatalogState:
     """Reads the connected catalog, and the privileges in it of the roles with those
     names. Only reads, and raises, as read_cluster_state does."""
-    queries = _queries_for(names=names, connection=connection)
+    queries = _queries_for(postgres_version=postgres_version, connection=connection)
     prefix = names.prefix
     environment = {"prefix": prefix}
     catalog = _connected_catalog(queries=queries, connection=connection)

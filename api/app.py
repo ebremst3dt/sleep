@@ -23,8 +23,8 @@ from reconciling.reconcile import (
     reconcile_platform,
     record_unreachable_cluster,
 )
+from shared.platform import Platform, ClusterSettings
 from storing.clusters import get_cluster
-from storing.declaration import Platform, ClusterSettings
 from storing.results import ReconcileClusterResult, PreviewClusterResult
 from storing.store import Store
 

@@ -13,11 +13,10 @@ from datetime import UTC, datetime, timedelta
 from operator import attrgetter
 import re
 from zoneinfo import ZoneInfo
-from config import Config
 from gui.server.login import normal_id
 from gui.server.pome_notation.access import CREATE, READ, WRITE
 from postgres.role import Role, RoleName, role_name_problem
-from role_names import RoleNames
+from role_names import RoleNameConfig, RoleNames
 from validation import LONGEST_CLUSTER, name_part_problem
 
 # A comment, something in quotes, or anything without spaces.
@@ -122,7 +121,7 @@ class PomeNotationParser:
 
     raw_notation_text: str
     # How roles are named. Read again for each text: the short name can change.
-    config: Config = field(default_factory=Config)
+    config: RoleNameConfig = field(default_factory=RoleNameConfig)
     zone: ZoneInfo = ZoneInfo("Europe/Stockholm")  # where a day starts and ends
     problems: list[NotationProblem] = field(default_factory=list)
 

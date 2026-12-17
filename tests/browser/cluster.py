@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 import psycopg
 from psycopg import sql
+from config import Config
 from postgres.catalog import Catalog
 from postgres.cluster import ClusterDeclaration
 from postgres.role import Role, RoleName
@@ -15,8 +16,16 @@ from schema_roles import (
     read_write_schema,
     schema_roles,
 )
-from tests.pome_notation.examples import CONFIG, name, names
+from tests.pome_notation.examples import name, names
 
+# The names are as in tests.pome_notation.examples.
+CONFIG = Config(
+    platform_name="platform",
+    platform_short_name="slp",
+    environment_slug="dev_",
+    human_slug="human_",
+    service_account_slug="serviceacc_",
+)
 CATALOG = "warehouse"
 SCHEMAS = ("raw", "marts", "finance")
 ENDS = datetime.now(UTC).replace(microsecond=0) + timedelta(days=300)

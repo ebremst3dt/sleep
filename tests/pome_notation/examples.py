@@ -3,7 +3,6 @@
 from __future__ import annotations
 from datetime import UTC, datetime
 from zoneinfo import ZoneInfo
-from config import Config
 from gui.server.people import OwnRole, Person
 from gui.server.pome_notation.cluster import ClusterRoles
 from gui.server.pome_notation.parse import (
@@ -14,14 +13,13 @@ from gui.server.pome_notation.parse import (
 from gui.server.pome_notation.platform import PomePlatform
 from gui.server.pome_notation.writing import write_pome
 from postgres.role import Role, RoleName
-from role_names import RoleNames
+from role_names import RoleNameConfig, RoleNames
 from schema_roles import catalog_create_role, schema_roles
-from storing.declaration import PlatformName
+from shared.platform import PlatformName
 
 ZONE = ZoneInfo("Europe/Stockholm")
 # Every setting that is part of a name, so that the environment of who runs it is not.
-CONFIG = Config(
-    platform_name="platform",
+CONFIG = RoleNameConfig(
     platform_short_name="slp",
     environment_slug="dev_",
     human_slug="human_",

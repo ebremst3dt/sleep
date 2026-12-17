@@ -13,7 +13,7 @@ from psycopg.rows import class_row
 from gui.server.people import OwnRole
 from gui.server.requests import Change, ChangeKind
 from postgres.role import Role, RoleName, effective_roles
-from storing.declaration import PlatformName
+from shared.platform import PlatformName
 
 
 @dataclass(frozen=True)

@@ -1,8 +1,11 @@
 from __future__ import annotations
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
-from config import Config
+from functools import partial
+from plenv import env_var
 from postgres.role import RoleName, require_role_name, role_name_problem
+from shared.environment import text_or_file
+from validation import LONGEST_PLATFORM, require_name_part
 
 
 class RoleType(StrEnum):
@@ -14,6 +17,62 @@ class RoleType(StrEnum):
 
 
 @dataclass(frozen=True)
+class RoleNameConfig:
+    """No PostgreSQL equivalent: the settings that every role name is made of. The API
+    and the web app each read them, and need the same values.
+
+    A value not given is read from its environment variable, and has a default if
+    that is unset.
+    """
+
+    # The platform's name in short. Starts every role name, such as
+    # slp_local_dev_analyst, and the name of the cluster follows it: see
+    # RoleNames. RK_PLATFORM_SHORT_NAME, or the text of the file that
+    # RK_PLATFORM_SHORT_NAME_FILE names, or "slp".
+    platform_short_name: str = field(
+        default_factory=partial(text_or_file, "RK_PLATFORM_SHORT_NAME", "slp")
+    )
+    # Follows the cluster in every role name, such as slp_local_dev_analyst, so that
+    # several environments can share one cluster. RK_ENVIRONMENT_SLUG, or "dev_".
+    environment_slug: str = field(
+        default_factory=partial(env_var, "RK_ENVIRONMENT_SLUG", "dev_", required=True)
+    )
+    # Follows the environment in a person's login role, such as
+    # slp_local_dev_human_alice. RK_HUMAN_SLUG, or "human_".
+    human_slug: str = field(
+        default_factory=partial(env_var, "RK_HUMAN_SLUG", "human_", required=True)
+    )
+    # Follows the environment in a program's login role, such as
+    # slp_local_dev_serviceacc_pipeline.
+    # RK_SERVICE_ACCOUNT_SLUG, or "serviceacc_".
+    service_account_slug: str = field(
+        default_factory=partial(
+            env_var, "RK_SERVICE_ACCOUNT_SLUG", "serviceacc_", required=True
+        )
+    )
+
+    def __post_init__(self) -> None:
+        require_name_part(
+            kind="platform_short_name",
+            part=self.platform_short_name,
+            longest=LONGEST_PLATFORM,
+        )
+        for part in (
+            self.environment_slug,
+            self.human_slug,
+            self.service_account_slug,
+        ):
+            RoleName(part)  # the same syntax rule as a whole name
+        if self.human_slug.startswith(
+            self.service_account_slug
+        ) or self.service_account_slug.startswith(self.human_slug):
+            raise ValueError(
+                f"slugs {self.human_slug!r} and {self.service_account_slug!r} "
+                "cannot be told apart"
+            )
+
+
+@dataclass(frozen=True)
 class RoleNames:
     """No PostgreSQL equivalent: builds the name of every role of one cluster:
 
@@ -22,7 +81,7 @@ class RoleNames:
     with the service_account_slug for a program, and neither for a role that cannot log
     in."""
 
-    config: Config  # where everything but the cluster and the name comes from
+    config: RoleNameConfig  # where everything but the cluster and the name comes from
     cluster: str  # the app's own name for the cluster
 
     @property

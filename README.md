@@ -18,11 +18,11 @@ with their formats.
 
 ```python
 config = Config(
-    platform_name="rolekeeper",
     platform_short_name="slp",
     environment_slug="dev_",
     human_slug="human_",
     service_account_slug="serviceacc_",
+    platform_name="rolekeeper",
     postgres_version=18,
     allow_public=True,
     compare_role_comments=False,
@@ -39,11 +39,11 @@ config = Config(
 
 | Setting | Environment variable | Default | What it does |
 | --- | --- | --- | --- |
-| `platform_name` | `RK_PLATFORM_NAME`, or `RK_PLATFORM_NAME_FILE` for a file that holds it, such as a mounted secret | `rolekeeper` | The name of the platform: the clusters that one running [API](docs/api.md) manages. A cluster in the [store](docs/store.md) belongs to one platform, and the API only sees its own. Changing it needs [one more step](docs/store.md#renaming-a-platform). |
 | `platform_short_name` | `RK_PLATFORM_SHORT_NAME`, or `RK_PLATFORM_SHORT_NAME_FILE` for a file that holds it | `slp` | The platform's name in short: at most 8 lowercase letters and digits, starting with a letter. Starts the [name of every role](docs/roles.md#names), such as `slp_local_dev_analyst`, where `local` is the cluster. Changing it [renames every role](docs/store.md#changing-the-short-name). |
 | `environment_slug` | `RK_ENVIRONMENT_SLUG` | `dev_` | Follows the cluster in every role name, such as `slp_local_dev_analyst`. |
 | `human_slug` | `RK_HUMAN_SLUG` | `human_` | Follows the environment in a person's login role, such as `slp_local_dev_human_alice`. |
 | `service_account_slug` | `RK_SERVICE_ACCOUNT_SLUG` | `serviceacc_` | Follows the environment in a program's login role, such as `slp_local_dev_serviceacc_pipeline`. |
+| `platform_name` | `RK_PLATFORM_NAME`, or `RK_PLATFORM_NAME_FILE` for a file that holds it, such as a mounted secret | `rolekeeper` | The name of the platform: the clusters that one running [API](docs/api.md) manages. A cluster in the [store](docs/store.md) belongs to one platform, and the API only sees its own. Changing it needs [one more step](docs/store.md#renaming-a-platform). |
 | `postgres_version` | `RK_POSTGRES_VERSION` | `18` | The major version of the PostgreSQL cluster. Only 18 is supported. |
 | `allow_public` | `RK_ALLOW_PUBLIC` | `true` | Whether anything may be [granted to PUBLIC](docs/public-schemas.md). When `false`, a public grant is refused. |
 | `compare_role_comments` | `RK_COMPARE_ROLE_COMMENTS` | `False` | Whether a [plan](docs/reconcile.md) compares the comment of a role that already exists, and sets it when it differs. When `False`, a comment is only set when the role is created. |

@@ -1,29 +1,17 @@
 from __future__ import annotations
 from dataclasses import dataclass, field
 from functools import partial
-from plenv import env_var, env_var_bool, env_var_int, env_var_path
-from postgres.role import RoleName
+from plenv import env_var, env_var_bool, env_var_int
 from reconciling.reading.postgres_versions import QUERIES_BY_VERSION
-from validation import LONGEST_PLATFORM, require_name_part, require_reconcile_minutes
-
-
-def _text_or_file(name: str, default: str) -> str:
-    """The variable, or the text of the file that the variable ending in _FILE names,
-    which is how a secret is usually mounted. A file that cannot be read is an error,
-    and never the default."""
-    text = env_var(name, should_print_unset=False)
-    file = env_var_path(f"{name}_FILE", should_print_unset=False)
-    if file is None:
-        return text or default
-    if text is not None:
-        raise ValueError(f"set {name} or {name}_FILE, not both")
-    return file.read_text().strip()
+from role_names import RoleNameConfig
+from shared.environment import text_or_file
+from validation import require_reconcile_minutes
 
 
 @dataclass(frozen=True)
-class Config:
-    """No PostgreSQL equivalent: the settings of this application, passed to whatever
-    needs them.
+class Config(RoleNameConfig):
+    """No PostgreSQL equivalent: the settings of the API, passed to whatever needs them.
+    The ones that role names are made of come from RoleNameConfig.
 
     A value not given is read from its environment variable, and has a default if
     that is unset.
@@ -34,32 +22,7 @@ class Config:
     # RK_PLATFORM_NAME, or the text of the file that RK_PLATFORM_NAME_FILE names, or
     # "rolekeeper".
     platform_name: str = field(
-        default_factory=partial(_text_or_file, "RK_PLATFORM_NAME", "rolekeeper")
-    )
-    # The platform's name in short. Starts every role name, such as
-    # slp_local_dev_analyst, and the name of the cluster follows it: see
-    # role_names.RoleNames. RK_PLATFORM_SHORT_NAME, or the text of the file that
-    # RK_PLATFORM_SHORT_NAME_FILE names, or "slp".
-    platform_short_name: str = field(
-        default_factory=partial(_text_or_file, "RK_PLATFORM_SHORT_NAME", "slp")
-    )
-    # Follows the cluster in every role name, such as slp_local_dev_analyst, so that
-    # several environments can share one cluster. RK_ENVIRONMENT_SLUG, or "dev_".
-    environment_slug: str = field(
-        default_factory=partial(env_var, "RK_ENVIRONMENT_SLUG", "dev_", required=True)
-    )
-    # Follows the environment in a person's login role, such as
-    # slp_local_dev_human_alice. RK_HUMAN_SLUG, or "human_".
-    human_slug: str = field(
-        default_factory=partial(env_var, "RK_HUMAN_SLUG", "human_", required=True)
-    )
-    # Follows the environment in a program's login role, such as
-    # slp_local_dev_serviceacc_pipeline.
-    # RK_SERVICE_ACCOUNT_SLUG, or "serviceacc_".
-    service_account_slug: str = field(
-        default_factory=partial(
-            env_var, "RK_SERVICE_ACCOUNT_SLUG", "serviceacc_", required=True
-        )
+        default_factory=partial(text_or_file, "RK_PLATFORM_NAME", "rolekeeper")
     )
     # The major version of the PostgreSQL cluster, which decides the queries that
     # read its state. RK_POSTGRES_VERSION, or 18.
@@ -125,13 +88,9 @@ class Config:
     )
 
     def __post_init__(self) -> None:
+        super().__post_init__()
         if not self.platform_name:
             raise ValueError("platform_name cannot be empty")
-        require_name_part(
-            kind="platform_short_name",
-            part=self.platform_short_name,
-            longest=LONGEST_PLATFORM,
-        )
         if self.clusters_file == "":
             raise ValueError("clusters_file cannot be empty")
         if self.reconcile_minutes != 0:
@@ -141,17 +100,4 @@ class Config:
             raise ValueError(
                 f"PostgreSQL {self.postgres_version} is not supported; "
                 f"supported: {supported}"
-            )
-        for part in (
-            self.environment_slug,
-            self.human_slug,
-            self.service_account_slug,
-        ):
-            RoleName(part)  # the same syntax rule as a whole name
-        if self.human_slug.startswith(
-            self.service_account_slug
-        ) or self.service_account_slug.startswith(self.human_slug):
-            raise ValueError(
-                f"slugs {self.human_slug!r} and {self.service_account_slug!r} "
-                "cannot be told apart"
             )

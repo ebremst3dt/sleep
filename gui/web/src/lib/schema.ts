@@ -680,7 +680,7 @@ export interface components {
         /**
          * ClusterSettings
          * @description No PostgreSQL equivalent: where a cluster is reached, and how the app treats it.
-         *     What should be in it is a postgres.cluster.ClusterDeclaration.
+         *     What should be in it is a ClusterDeclaration.
          */
         ClusterSettings: {
             /** Name */

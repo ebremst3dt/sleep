@@ -440,8 +440,16 @@ if __name__ == "__main__":
         declaration = example_declaration(connection=connection)
         if sys.argv[1:] == ["plan"]:
             # Only reads.
-            cluster_state = read_cluster_state(names=NAMES, connection=connection)
-            catalog_state = read_catalog_state(names=NAMES, connection=connection)
+            cluster_state = read_cluster_state(
+                names=NAMES,
+                postgres_version=CONFIG.postgres_version,
+                connection=connection,
+            )
+            catalog_state = read_catalog_state(
+                names=NAMES,
+                postgres_version=CONFIG.postgres_version,
+                connection=connection,
+            )
             print_plans(
                 declaration=declaration,
                 cluster_state=cluster_state,

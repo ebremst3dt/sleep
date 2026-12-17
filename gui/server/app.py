@@ -18,7 +18,6 @@ from fastapi.responses import JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 import psycopg
 from starlette.middleware.base import RequestResponseEndpoint
-from config import Config
 from gui.server.audit import (
     ApprovalFailed,
     AuditDownloaded,
@@ -86,9 +85,9 @@ from gui.server.rolekeeper import Rolekeeper, RolekeeperError
 from gui.server.settings import Settings
 from gui.server.snapshots import Snapshot, SnapshotSettings, SnapshotTables
 from postgres.role import Role, RoleName
-from role_names import RoleNames
+from role_names import RoleNameConfig, RoleNames
 from schema_roles import without_end
-from storing.declaration import PlatformName, ClusterSettings
+from shared.platform import PlatformName, ClusterSettings
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -206,7 +205,7 @@ def _pome_platform() -> PomePlatform:
 
 
 def _as_text(platform: PomePlatform) -> str:
-    return write_pome(now=platform, config=Config(), zone=SETTINGS.zone)
+    return write_pome(now=platform, config=RoleNameConfig(), zone=SETTINGS.zone)
 
 
 app = FastAPI(
@@ -295,7 +294,7 @@ type CurrentPlatform = Annotated[PlatformName, Depends(_platform_name)]
 
 def _names(cluster: str) -> RoleNames:
     """The config is made each time, because the platform's short name can change."""
-    return RoleNames(config=Config(), cluster=cluster)
+    return RoleNames(config=RoleNameConfig(), cluster=cluster)
 
 
 def _rules(cluster: str) -> RoleRules:
@@ -362,7 +361,7 @@ class ShownCluster:
 class ShownPlatform:
     """The platform as the browser gets it."""
 
-    name: str  # storing.declaration.Platform.name
+    name: str  # shared.platform.Platform.name
     clusters: tuple[ShownCluster, ...]
 
 

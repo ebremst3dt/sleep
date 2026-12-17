@@ -75,6 +75,7 @@ def reconcile_cluster(store: Store, cluster: Cluster) -> ReconcileClusterResult:
                     cluster=cluster,
                     catalog=catalog,
                     role_names=cluster_role_declaration.role_names,
+                    postgres_version=cluster_role_declaration.config.postgres_version,
                 )
             )
         drop_role_result = drop_undeclared_roles(
@@ -133,7 +134,9 @@ def reconcile_cluster_roles(
     try:
         with cluster.connect(catalog=CATALOG_FOR_THE_CLUSTER) as connection:
             cluster_state = read_cluster_state(
-                names=cluster_role_declaration.role_names, connection=connection
+                names=cluster_role_declaration.role_names,
+                postgres_version=cluster_role_declaration.config.postgres_version,
+                connection=connection,
             )
             cluster_role_plan = ClusterRolePlan.make(
                 cluster_role_declaration=cluster_role_declaration,
@@ -155,7 +158,7 @@ def reconcile_cluster_roles(
 
 
 def reconcile_catalog(
-    cluster: Cluster, catalog: Catalog, role_names: RoleNames
+    cluster: Cluster, catalog: Catalog, role_names: RoleNames, postgres_version: int
 ) -> ReconcileCatalogResult:
     """The catalog level: the privileges in one catalog, on it and on its schemas. The
     roles must be there already. A schema that is not there yet is skipped, with a
@@ -166,7 +169,11 @@ def reconcile_catalog(
 
     try:
         with cluster.connect(catalog=catalog.name) as connection:
-            catalog_state = read_catalog_state(names=role_names, connection=connection)
+            catalog_state = read_catalog_state(
+                names=role_names,
+                postgres_version=postgres_version,
+                connection=connection,
+            )
             catalog_plan = CatalogPlan.make(
                 catalog=catalog,
                 catalog_state=catalog_state,
@@ -207,7 +214,9 @@ def drop_undeclared_roles(
     try:
         with cluster.connect(catalog=CATALOG_FOR_THE_CLUSTER) as connection:
             cluster_state = read_cluster_state(
-                names=cluster_role_declaration.role_names, connection=connection
+                names=cluster_role_declaration.role_names,
+                postgres_version=cluster_role_declaration.config.postgres_version,
+                connection=connection,
             )
         for catalog_to_clear in catalogs_to_clear(
             cluster_role_declaration=cluster_role_declaration,
@@ -229,7 +238,9 @@ def drop_undeclared_roles(
         with cluster.connect(catalog=CATALOG_FOR_THE_CLUSTER) as connection:
             # Again, to see which roles still have privileges somewhere.
             cluster_state = read_cluster_state(
-                names=cluster_role_declaration.role_names, connection=connection
+                names=cluster_role_declaration.role_names,
+                postgres_version=cluster_role_declaration.config.postgres_version,
+                connection=connection,
             )
             drop_role_plan = DropRolePlan.make(
                 connected_catalog=CATALOG_FOR_THE_CLUSTER,
@@ -264,7 +275,9 @@ def revoke_all_privileges(
     try:
         with cluster.connect(catalog=catalog) as connection:
             cluster_state = read_cluster_state(
-                names=cluster_role_declaration.role_names, connection=connection
+                names=cluster_role_declaration.role_names,
+                postgres_version=cluster_role_declaration.config.postgres_version,
+                connection=connection,
             )
             revoke_all_plan = RevokeAllPlan.make(
                 catalog=catalog,

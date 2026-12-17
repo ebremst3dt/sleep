@@ -6,7 +6,7 @@ from gui.server.granters import Granter
 from gui.server.people import Person
 from gui.server.pome_notation.cluster import ClusterRoles
 from postgres.role import Role
-from storing.declaration import PlatformName
+from shared.platform import PlatformName
 
 
 @dataclass(frozen=True)

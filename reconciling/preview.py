@@ -44,6 +44,7 @@ def preview_cluster(store: Store, cluster: Cluster) -> PreviewClusterResult:
             cluster=cluster,
             catalog=catalog,
             role_names=cluster_role_declaration.role_names,
+            postgres_version=cluster_role_declaration.config.postgres_version,
         )
         for catalog in cluster_declaration.catalogs
     )
@@ -68,7 +69,9 @@ def _preview_roles(
     try:
         with cluster.connect(catalog=CATALOG_FOR_THE_CLUSTER) as connection:
             cluster_state = read_cluster_state(
-                names=cluster_role_declaration.role_names, connection=connection
+                names=cluster_role_declaration.role_names,
+                postgres_version=cluster_role_declaration.config.postgres_version,
+                connection=connection,
             )
             cluster_role_plan = ClusterRolePlan.make(
                 cluster_role_declaration=cluster_role_declaration,
@@ -88,14 +91,18 @@ def _preview_roles(
 
 
 def _preview_catalog(
-    cluster: Cluster, catalog: Catalog, role_names: RoleNames
+    cluster: Cluster, catalog: Catalog, role_names: RoleNames, postgres_version: int
 ) -> ReconcileCatalogResult:
     started_at = datetime.now(UTC)
     catalog_plan_summary: PlanSummary | None = None
     error: str | None = None
     try:
         with cluster.connect(catalog=catalog.name) as connection:
-            catalog_state = read_catalog_state(names=role_names, connection=connection)
+            catalog_state = read_catalog_state(
+                names=role_names,
+                postgres_version=postgres_version,
+                connection=connection,
+            )
             catalog_plan = CatalogPlan.make(
                 catalog=catalog,
                 catalog_state=catalog_state,
@@ -126,7 +133,9 @@ def _preview_drops(
     try:
         with cluster.connect(catalog=CATALOG_FOR_THE_CLUSTER) as connection:
             cluster_state = read_cluster_state(
-                names=cluster_role_declaration.role_names, connection=connection
+                names=cluster_role_declaration.role_names,
+                postgres_version=cluster_role_declaration.config.postgres_version,
+                connection=connection,
             )
         cleared_catalogs = catalogs_to_clear(
             cluster_role_declaration=cluster_role_declaration,
@@ -139,7 +148,9 @@ def _preview_drops(
                     catalog=catalog,
                     cluster_role_declaration=cluster_role_declaration,
                     cluster_state=read_cluster_state(
-                        names=cluster_role_declaration.role_names, connection=connection
+                        names=cluster_role_declaration.role_names,
+                        postgres_version=cluster_role_declaration.config.postgres_version,
+                        connection=connection,
                     ),
                 )
             plan_summaries.append(revoke_all_plan.summary())

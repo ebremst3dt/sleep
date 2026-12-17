@@ -5,7 +5,6 @@ from collections.abc import Collection
 from datetime import UTC, date, datetime, time, timedelta
 import re
 from zoneinfo import ZoneInfo
-from config import Config
 from gui.server.pome_notation.access import (
     CREATE,
     READ,
@@ -16,7 +15,7 @@ from gui.server.pome_notation.access import (
 from gui.server.pome_notation.parse import end_date_problem, read_end_date
 from gui.server.pome_notation.platform import PomePlatform
 from postgres.role import Role, RoleName
-from role_names import RoleNames
+from role_names import RoleNameConfig, RoleNames
 
 _KEY = """\
 # --cluster  the roles after it are in this cluster
@@ -30,7 +29,7 @@ _KEY = """\
 """
 
 
-def write_pome(now: PomePlatform, config: Config, zone: ZoneInfo) -> str:
+def write_pome(now: PomePlatform, config: RoleNameConfig, zone: ZoneInfo) -> str:
     """The same for the same content, so that two texts can be compared."""
     owners = {
         (own.cluster, own.role): person.id

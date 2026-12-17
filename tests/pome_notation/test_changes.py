@@ -7,7 +7,7 @@ from gui.server.pome_notation.changes import Changes, GranterChange, find_change
 from gui.server.pome_notation.cluster import ClusterRoles
 from gui.server.pome_notation.platform import PomePlatform
 from postgres.role import Role
-from storing.declaration import PlatformName
+from shared.platform import PlatformName
 from tests.pome_notation.examples import (
     ACCESS,
     JUNE_ENDS,

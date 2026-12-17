@@ -31,4 +31,4 @@ to a file or a pipe, a line has no colour codes.
 | `debug` | `RK_DEBUG=True` | All of the below. |
 | `debug_read` | `RK_DEBUG_READ=True` | Each query that is run and how many rows it returned. |
 | `debug_plan` | `RK_DEBUG_PLAN=True` | Each planned change, and what was compared and left alone. |
-| `debug_apply` | `RK_DEBUG_APPLY=True` | Each statement as it is run. |
+| `debug_apply` | `RK_DEBUG_APPLY=True` | Each statement as it is run, with `'***'` in place of a password hash. |

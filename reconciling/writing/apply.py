@@ -1,6 +1,7 @@
 from __future__ import annotations
 from collections.abc import Sequence
 import logging
+import re
 import psycopg
 from reconciling.writing.change import Change
 
@@ -29,7 +30,10 @@ def apply_changes(
             logger.info("change %d of %d: %s", number, len(changes), change.description)
             try:
                 for statement in change.statements:
-                    logger.debug("running: %s", statement.as_string(connection))
+                    logger.debug(
+                        "running: %s",
+                        _without_password(statement=statement.as_string(connection)),
+                    )
                     connection.execute(statement)
             except psycopg.Error as error:
                 error.add_note(
@@ -43,6 +47,11 @@ def apply_changes(
         raise
     finally:
         connection.rollback()
+
+
+def _without_password(statement: str) -> str:
+    """For the log, which must not have a password hash in it."""
+    return re.sub(r"(PASSWORD\s+)E?'(?:[^']|'')*'", r"\1'***'", statement)
 
 
 def failure_message(error: Exception) -> str:

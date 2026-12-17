@@ -17,8 +17,8 @@ from config import Config
 from logs import setup_logging
 from postgres.cluster import Cluster
 from postgres.role import Role, RoleName
+from reconciling.preview import preview_cluster
 from reconciling.reconcile import (
-    preview_cluster,
     reconcile_cluster,
     reconcile_platform,
     record_unreachable_cluster,

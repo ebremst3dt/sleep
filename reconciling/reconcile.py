@@ -19,8 +19,7 @@ from store.results import (
     ReconcileClusterRoleResult,
     ReconcileClusterResult,
     ReconcilePlatformResult,
-    Result,
-    Steps,
+    TakeBackPrivilegesResult,
 )
 from store.store import Store
 from role_names import RoleNames
@@ -28,7 +27,7 @@ from role_names import RoleNames
 logger = logging.getLogger(__name__)
 
 # The catalog to connect to for what is not in any catalog: roles and memberships.
-_CATALOG_FOR_THE_CLUSTER = "postgres"
+CATALOG_FOR_THE_CLUSTER = "postgres"
 
 
 def reconcile_platform(
@@ -127,11 +126,11 @@ def reconcile_cluster_roles(
     """The cluster level: roles and memberships. A role that is no longer declared is
     locked here, and dropped by drop_undeclared_roles."""
     started_at = datetime.now(UTC)
-    plan_summary: PlanSummary | None = None
+    cluster_role_plan_summary: PlanSummary | None = None
     error: str | None = None
 
     try:
-        with cluster.connect(catalog=_CATALOG_FOR_THE_CLUSTER) as connection:
+        with cluster.connect(catalog=CATALOG_FOR_THE_CLUSTER) as connection:
             cluster_state = read_cluster_state(
                 names=cluster_role_declaration.role_names, connection=connection
             )
@@ -139,7 +138,7 @@ def reconcile_cluster_roles(
                 cluster_role_declaration=cluster_role_declaration,
                 cluster_state=cluster_state,
             )
-            plan_summary = cluster_role_plan.summary()
+            cluster_role_plan_summary = cluster_role_plan.summary()
             cluster_role_plan.apply(connection=connection)
     except (psycopg.Error, RuntimeError, ValueError) as exception:
         logger.exception("failed to reconcile the roles of %s", cluster.name)
@@ -150,7 +149,7 @@ def reconcile_cluster_roles(
         finished_at=datetime.now(UTC),
         success=error is None,
         error=error,
-        plan=plan_summary,
+        plan=cluster_role_plan_summary,
     )
 
 
@@ -161,7 +160,7 @@ def reconcile_catalog(
     roles must be there already. A schema that is not there yet is skipped, with a
     warning."""
     started_at = datetime.now(UTC)
-    plan_summary: PlanSummary | None = None
+    catalog_plan_summary: PlanSummary | None = None
     error: str | None = None
     try:
         with cluster.connect(catalog=catalog.name) as connection:
@@ -171,7 +170,7 @@ def reconcile_catalog(
                 catalog_state=catalog_state,
                 role_names=role_names,
             )
-            plan_summary = catalog_plan.summary()
+            catalog_plan_summary = catalog_plan.summary()
             catalog_plan.apply(connection=connection)
     except (psycopg.Error, RuntimeError, ValueError) as exception:
         logger.exception(
@@ -184,14 +183,14 @@ def reconcile_catalog(
         finished_at=datetime.now(UTC),
         success=error is None,
         error=error,
-        plan=plan_summary,
+        plan=catalog_plan_summary,
     )
 
 
 def drop_undeclared_roles(
     cluster: Cluster,
     cluster_role_declaration: ClusterRoleDeclaration,
-    catalogs: Collection[Catalog],
+    catalogs: tuple[Catalog, ...],
 ) -> DropRoleResult:
     """The roles that are no longer declared, which reconcile_cluster_roles has locked.
     Takes back their privileges in each of the catalogs where they have any, and then
@@ -203,25 +202,27 @@ def drop_undeclared_roles(
     plan_summaries: list[PlanSummary] = []
     errors: list[str] = []
     try:
-        with cluster.connect(catalog=_CATALOG_FOR_THE_CLUSTER) as connection:
+        with cluster.connect(catalog=CATALOG_FOR_THE_CLUSTER) as connection:
             cluster_state = read_cluster_state(
                 names=cluster_role_declaration.role_names, connection=connection
             )
-        for catalog in catalogs_to_clear(
+        for catalog_to_clear in catalogs_to_clear(
             cluster_role_declaration=cluster_role_declaration,
             cluster_state=cluster_state,
             catalogs=catalogs,
         ):
-            result = take_back_privileges(
+            take_back_privileges_result = take_back_privileges(
                 cluster=cluster,
                 cluster_role_declaration=cluster_role_declaration,
-                catalog=catalog,
+                catalog=catalog_to_clear,
             )
-            if result.plan is not None:
-                plan_summaries.append(result.plan)
-            if result.error is not None:
-                errors.append(f"catalog {catalog}: {result.error}")
-        with cluster.connect(catalog=_CATALOG_FOR_THE_CLUSTER) as connection:
+            if take_back_privileges_result.plan is not None:
+                plan_summaries.append(take_back_privileges_result.plan)
+            if take_back_privileges_result.error is not None:
+                errors.append(
+                    f"catalog {catalog_to_clear}: {take_back_privileges_result.error}"
+                )
+        with cluster.connect(catalog=CATALOG_FOR_THE_CLUSTER) as connection:
             # Again, to see which roles still have privileges somewhere.
             cluster_state = read_cluster_state(
                 names=cluster_role_declaration.role_names, connection=connection
@@ -246,11 +247,11 @@ def drop_undeclared_roles(
 
 def take_back_privileges(
     cluster: Cluster, cluster_role_declaration: ClusterRoleDeclaration, catalog: str
-) -> Result:
+) -> TakeBackPrivilegesResult:
     """The part of drop_undeclared_roles in one catalog: PostgreSQL only takes back
     privileges in the catalog that is connected to."""
     started_at = datetime.now(UTC)
-    plan_summary: PlanSummary | None = None
+    take_back_plan_summary: PlanSummary | None = None
     error: str | None = None
     try:
         with cluster.connect(catalog=catalog) as connection:
@@ -261,148 +262,18 @@ def take_back_privileges(
                 cluster_role_declaration=cluster_role_declaration,
                 cluster_state=cluster_state,
             )
-            plan_summary = take_back_plan.summary()
+            take_back_plan_summary = take_back_plan.summary()
             take_back_plan.apply(connection=connection)
     except (psycopg.Error, RuntimeError, ValueError) as exception:
         logger.exception(
             "failed to take back privileges in catalog %s of %s", catalog, cluster.name
         )
         error = failure_message(error=exception)
-    return Result(
+    return TakeBackPrivilegesResult(
+        catalog=catalog,
         started_at=started_at,
         finished_at=datetime.now(UTC),
         success=error is None,
         error=error,
-        plan=plan_summary,
-    )
-
-
-def preview_cluster(store: Store, cluster: Cluster) -> Steps:
-    """What reconcile_cluster would do now. Only reads the cluster, and records nothing."""
-    cluster_declaration = store.get_cluster_declaration(cluster=cluster)
-    cluster_role_declaration = cluster_declaration.cluster_role_declaration
-    reconcile_cluster_role_result = _preview_roles(
-        cluster=cluster, cluster_role_declaration=cluster_role_declaration
-    )
-    if not reconcile_cluster_role_result.success:
-        return Steps(roles=reconcile_cluster_role_result, catalogs=(), cleanup=None)
-    reconcile_catalog_results = tuple(
-        _preview_catalog(
-            cluster=cluster,
-            catalog=catalog,
-            role_names=cluster_role_declaration.role_names,
-        )
-        for catalog in cluster_declaration.catalogs
-    )
-    drop_role_result = _preview_drops(
-        cluster=cluster,
-        cluster_role_declaration=cluster_role_declaration,
-        catalogs=cluster_declaration.catalogs,
-    )
-    return Steps(
-        roles=reconcile_cluster_role_result,
-        catalogs=reconcile_catalog_results,
-        cleanup=drop_role_result,
-    )
-
-
-def _preview_roles(
-    cluster: Cluster, cluster_role_declaration: ClusterRoleDeclaration
-) -> ReconcileClusterRoleResult:
-    started_at = datetime.now(UTC)
-    plan_summary: PlanSummary | None = None
-    error: str | None = None
-    try:
-        with cluster.connect(catalog=_CATALOG_FOR_THE_CLUSTER) as connection:
-            cluster_state = read_cluster_state(
-                names=cluster_role_declaration.role_names, connection=connection
-            )
-            cluster_role_plan = ClusterRolePlan.make(
-                cluster_role_declaration=cluster_role_declaration,
-                cluster_state=cluster_state,
-            )
-            plan_summary = cluster_role_plan.summary()
-    except (psycopg.Error, RuntimeError, ValueError) as exception:
-        logger.exception("failed to plan the roles of %s", cluster.name)
-        error = failure_message(error=exception)
-    return ReconcileClusterRoleResult(
-        started_at=started_at,
-        finished_at=datetime.now(UTC),
-        success=error is None,
-        error=error,
-        plan=plan_summary,
-    )
-
-
-def _preview_catalog(
-    cluster: Cluster, catalog: Catalog, role_names: RoleNames
-) -> ReconcileCatalogResult:
-    started_at = datetime.now(UTC)
-    plan_summary: PlanSummary | None = None
-    error: str | None = None
-    try:
-        with cluster.connect(catalog=catalog.name) as connection:
-            catalog_state = read_catalog_state(names=role_names, connection=connection)
-            catalog_plan = CatalogPlan.make(
-                catalog=catalog,
-                catalog_state=catalog_state,
-                role_names=role_names,
-            )
-            plan_summary = catalog_plan.summary()
-    except (psycopg.Error, RuntimeError, ValueError) as exception:
-        logger.exception("failed to plan catalog %s of %s", catalog.name, cluster.name)
-        error = failure_message(error=exception)
-    return ReconcileCatalogResult(
-        catalog=catalog.name,
-        started_at=started_at,
-        finished_at=datetime.now(UTC),
-        success=error is None,
-        error=error,
-        plan=plan_summary,
-    )
-
-
-def _preview_drops(
-    cluster: Cluster,
-    cluster_role_declaration: ClusterRoleDeclaration,
-    catalogs: Collection[Catalog],
-) -> DropRoleResult:
-    started_at = datetime.now(UTC)
-    plan_summaries: list[PlanSummary] = []
-    error: str | None = None
-    try:
-        with cluster.connect(catalog=_CATALOG_FOR_THE_CLUSTER) as connection:
-            cluster_state = read_cluster_state(
-                names=cluster_role_declaration.role_names, connection=connection
-            )
-        cleared_catalogs = catalogs_to_clear(
-            cluster_role_declaration=cluster_role_declaration,
-            cluster_state=cluster_state,
-            catalogs=catalogs,
-        )
-        for catalog in cleared_catalogs:
-            with cluster.connect(catalog=catalog) as connection:
-                take_back_plan = TakeBackPlan.make(
-                    cluster_role_declaration=cluster_role_declaration,
-                    cluster_state=read_cluster_state(
-                        names=cluster_role_declaration.role_names, connection=connection
-                    ),
-                )
-            plan_summaries.append(take_back_plan.summary())
-        drop_role_plan = DropRolePlan.make(
-            cluster_role_declaration=cluster_role_declaration,
-            cluster_state=cluster_state,
-            # They have taken back nothing yet.
-            cleared_catalogs=cleared_catalogs,
-        )
-        plan_summaries.append(drop_role_plan.summary())
-    except (psycopg.Error, RuntimeError, ValueError) as exception:
-        logger.exception("failed to plan the dropped roles of %s", cluster.name)
-        error = failure_message(error=exception)
-    return DropRoleResult(
-        started_at=started_at,
-        finished_at=datetime.now(UTC),
-        success=error is None,
-        error=error,
-        plan=joined_summary(summaries=plan_summaries),
+        plan=take_back_plan_summary,
     )

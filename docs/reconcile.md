@@ -19,7 +19,8 @@ privileges in some catalog. The cleanup only connects to the catalogs where such
 something, which is none of them most of the time.
 
 [reconcile.py](../reconciling/reconcile.py) does all of this for a cluster in the
-[store](store.md). One step by hand, for a `catalog` of `cluster_declaration.catalogs` and with a
+[store](store.md). [preview.py](../reconciling/preview.py) makes the same plans without applying
+them, for the API's [plan](api.md#plan) route. One step by hand, for a `catalog` of `cluster_declaration.catalogs` and with a
 connection to it:
 
 ```python

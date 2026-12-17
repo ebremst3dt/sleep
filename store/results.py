@@ -45,6 +45,15 @@ class ReconcileCatalogResult(Result):
 
 
 @dataclass(frozen=True, kw_only=True)
+class TakeBackPrivilegesResult(Result):
+    """No PostgreSQL equivalent: how it went to take back, in one catalog, the privileges
+    of the roles that are not declared. Not stored by itself: it becomes a part of the
+    DropRoleResult."""
+
+    catalog: str  # datname: the catalog that was connected to
+
+
+@dataclass(frozen=True, kw_only=True)
 class DropRoleResult(Result):
     """No PostgreSQL equivalent: how the cleanup went, which drops the roles that are
     not declared."""

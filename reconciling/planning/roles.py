@@ -1,5 +1,4 @@
 from __future__ import annotations
-from collections.abc import Collection
 from postgres.catalog import Catalog
 import logging
 from postgres.cluster import ClusterRoleDeclaration
@@ -153,7 +152,7 @@ def _changed_attributes(role: Role, existing_role: Role) -> list[RoleAttribute]:
 def catalogs_to_clear(
     cluster_role_declaration: ClusterRoleDeclaration,
     cluster_state: ClusterState,
-    catalogs: Collection[Catalog],
+    catalogs: tuple[Catalog, ...],
 ) -> list[str]:
     """Those of the catalogs that a role which is not declared owns something or holds a
     privilege in."""

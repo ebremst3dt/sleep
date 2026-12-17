@@ -74,7 +74,7 @@ The name can only have lowercase letters and digits, at most 16, because it is p
 [name of every role](roles.md#names) in the cluster. The URI must say the host. A catalog in
 it is not used: each declared catalog is connected to in turn.
 
-`managed_clusters` in [store/clusters_file.py](../store/clusters_file.py) reads the file. The
+`get_clusters` in [store/clusters.py](../store/clusters.py) reads the file. The
 [API](api.md) calls it once a minute. A cluster that is new in the file is added to the store with
 nothing declared, so roles can be added to it. A cluster that is taken out
 of the file is no longer connected to, but it stays in the store with what is declared for it, and

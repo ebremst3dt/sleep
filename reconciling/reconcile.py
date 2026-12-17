@@ -1,5 +1,4 @@
 from __future__ import annotations
-from collections.abc import Collection
 from datetime import UTC, datetime
 import logging
 import psycopg
@@ -13,6 +12,7 @@ from reconciling.planning.plan import PlanSummary, joined_summary
 from reconciling.planning.roles import catalogs_to_clear
 from reconciling.planning.revoke_all_plan import RevokeAllPlan
 from reconciling.reading.read import read_catalog_state, read_cluster_state
+from store.clusters import get_clusters
 from store.results import (
     DropRoleResult,
     ReconcileCatalogResult,
@@ -30,13 +30,14 @@ logger = logging.getLogger(__name__)
 CATALOG_FOR_THE_CLUSTER = "postgres"
 
 
-def reconcile_platform(
-    store: Store, clusters: Collection[Cluster]
-) -> ReconcilePlatformResult:
-    """Reconciles each of these clusters whose timer says it is time: see
-    store.store.Store.cluster_due_for_reconcile. One that is not in the store is added
-    to it first. One that is in the store and not given is left alone. Commits what it
-    stores."""
+def reconcile_platform(store: Store) -> ReconcilePlatformResult:
+    """Reconciles each cluster of store.clusters.get_clusters whose timer says it is
+    time: see store.store.Store.cluster_due_for_reconcile. One that is not in the store is
+    added to it first. One that is in the store and not in the clusters file is left
+    alone. Commits what it stores.
+
+    Raises what get_clusters does."""
+    clusters = get_clusters(store=store)
     store.track_clusters(clusters=clusters)
     store.commit()
     reconcile_cluster_results: list[ReconcileClusterResult] = []

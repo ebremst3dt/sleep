@@ -1,6 +1,6 @@
-"""Which clusters there are and how each is reached, from the file that
-config.clusters_file names. It holds passwords, so nothing raised or logged here has a
-URI in it."""
+"""Which clusters there are and how each is reached: from the file that
+config.clusters_file names, or without one from the store. The file holds passwords, so
+nothing raised or logged here has a URI in it."""
 
 from __future__ import annotations
 from pathlib import Path
@@ -9,7 +9,7 @@ from store.store import Store
 from validation import LONGEST_CLUSTER, require_name_part, require_unique_names
 
 
-def read_clusters(file: Path) -> tuple[Cluster, ...]:
+def read_clusters_file(file: Path) -> tuple[Cluster, ...]:
     """One cluster per line, as its name, an equals sign and its URI. A line that
     starts with # is a comment.
 
@@ -36,23 +36,23 @@ def read_clusters(file: Path) -> tuple[Cluster, ...]:
     return tuple(listed)
 
 
-def managed_clusters(store: Store) -> tuple[Cluster, ...]:
+def get_clusters(store: Store) -> tuple[Cluster, ...]:
     """The clusters of the file, which is read each time, so that a change to it counts
     at once. Without a file, those in the store, at the host and port stored for them.
 
-    Raises what read_clusters does."""
+    Raises what read_clusters_file does."""
     if store.config.clusters_file is not None:
-        return read_clusters(file=Path(store.config.clusters_file))
+        return read_clusters_file(file=Path(store.config.clusters_file))
     return tuple(
         Cluster.at(name=each.name, host=each.host, port=each.port)
         for each in store.all_settings()
     )
 
 
-def managed_cluster(store: Store, name: str) -> Cluster:
-    """Raises what read_clusters does, and LookupError for a cluster that is not in the
-    file: whoever took it out does not want it to be connected to."""
-    for cluster in managed_clusters(store=store):
+def get_cluster(store: Store, name: str) -> Cluster:
+    """Raises what read_clusters_file does, and LookupError for a cluster that is not in
+    the file: whoever took it out does not want it to be connected to."""
+    for cluster in get_clusters(store=store):
         if cluster.name == name:
             return cluster
     raise LookupError(f"cluster {name!r} is not in the clusters file")

@@ -89,7 +89,7 @@ class Config:
         )
     )
     # The file that lists the clusters, each with its name and URI: see
-    # store.clusters_file. None = the clusters are only those saved in the store, and are
+    # store.clusters. None = the clusters are only those saved in the store, and are
     # connected to with the libpq environment variables. RK_CLUSTERS_FILE, or None.
     clusters_file: str | None = field(
         default_factory=partial(env_var, "RK_CLUSTERS_FILE", should_print_unset=False)

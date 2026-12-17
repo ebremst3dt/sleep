@@ -3,7 +3,7 @@
 Both connections take what they are not given here from the libpq environment
 variables, such as PGUSER and PGPASSWORD. The one to the store also takes its
 host, port and catalog from them. The one to a managed cluster goes to the host
-and port that are stored for it, or uses its URI: see store.clusters_file.
+and port that are stored for it, or uses its URI: see store.clusters.
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ from reconciling.reconcile import (
     reconcile_platform,
     record_unreachable_cluster,
 )
-from store.clusters_file import managed_cluster, managed_clusters
+from store.clusters import get_cluster
 from store.declaration import Platform, ClusterSettings
 from store.results import ReconcileClusterResult, Steps
 from store.store import Store
@@ -38,7 +38,7 @@ _SECONDS_BETWEEN_CHECKS = 60
 def _reconcile_due_clusters() -> None:
     # The config is made each time, because the platform's name can change.
     with Store.connect(config=Config()) as store:
-        reconcile_platform(store=store, clusters=managed_clusters(store=store))
+        reconcile_platform(store=store)
 
 
 async def _reconcile_forever() -> None:
@@ -73,10 +73,10 @@ def _cluster_settings(store: Store, name: str) -> ClusterSettings:
     )
 
 
-def _managed_cluster(store: Store, name: str) -> Cluster:
+def _get_cluster(store: Store, name: str) -> Cluster:
     _cluster_settings(store=store, name=name)
     try:
-        return managed_cluster(store=store, name=name)
+        return get_cluster(store=store, name=name)
     except (OSError, LookupError, ValueError) as error:
         raise HTTPException(409, str(error)) from error
 
@@ -192,7 +192,7 @@ def reconcile_now(cluster_name: str) -> ReconcileClusterResult:
     with Store.connect(config=Config()) as store:
         _cluster_settings(store=store, name=cluster_name)
         try:
-            cluster = managed_cluster(store=store, name=cluster_name)
+            cluster = get_cluster(store=store, name=cluster_name)
         except (OSError, LookupError, ValueError) as error:
             return record_unreachable_cluster(
                 store=store, cluster=cluster_name, error=error
@@ -205,7 +205,7 @@ def plan_cluster(cluster_name: str) -> Steps:
     """What the next reconcile of the cluster would do. Changes nothing: the cluster is
     only read. It is not recorded."""
     with Store.connect(config=Config()) as store:
-        cluster = _managed_cluster(store=store, name=cluster_name)
+        cluster = _get_cluster(store=store, name=cluster_name)
         return preview_cluster(store=store, cluster=cluster)
 
 

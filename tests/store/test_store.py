@@ -16,7 +16,7 @@ from postgres.password import hash_password
 from postgres.role import Role
 from postgres.schema import Schema
 from reconciling.reconcile import reconcile_platform
-from store.clusters_file import managed_cluster, managed_clusters
+from store.clusters import get_cluster
 from reconciling import reconcile
 from store.results import (
     ReconcileClusterResult,
@@ -53,7 +53,7 @@ def stored(port: int) -> None:
 
 def check_timers() -> ReconcilePlatformResult:
     with Store.connect(config=Config()) as store:
-        return reconcile_platform(store=store, clusters=managed_clusters(store=store))
+        return reconcile_platform(store=store)
 
 
 def human(**fields: object) -> Role:
@@ -447,7 +447,7 @@ def test_a_cluster_is_connected_to_with_its_uri(
     )
     # Only the URI says where the cluster is and who connects to it.
     with Store.connect(config=Config()) as store:
-        cluster = managed_cluster(store=store, name="local")
+        cluster = get_cluster(store=store, name="local")
     for variable in ("PGHOST", "PGPORT", "PGUSER", "PGDATABASE"):
         monkeypatch.delenv(variable)
     with cluster.connect(catalog=CATALOG) as connection:

@@ -48,11 +48,10 @@ declaration that was made with another config than the store's.
 | `schema` | A declared schema, with its owner. |
 | `table_creator` | A role besides the owner that creates tables in a schema. |
 | `privilege_grant` | Privileges for one role, or for PUBLIC, on a catalog, a schema, or all tables or all sequences of a schema. |
-| `reconcile_result` | One time the [API](api.md) reconciled a cluster. |
-| `reconcile_step` | One step of it, for the cluster's roles, one catalog or the cleanup: whether it succeeded, its error if it failed, and its plan. |
+| `reconcile_cluster_result` | One time the [API](api.md) reconciled a cluster. How it went for the roles, the catalogs and the cleanup is JSON, in the form that the API [returns](api.md#reconciles). |
 
-An older store also has the tables `pulse` and `run`, with how earlier reconciles went. Nothing
-reads them any more, so they can be dropped.
+An older store can also have the tables `pulse`, `run`, `reconcile_step` and `reconcile_result`,
+with how earlier reconciles went. Nothing reads them any more, so they can be dropped.
 
 A cluster that is tracked for the first time becomes part of the platform that the
 [config](../README.md#configuration) names as `platform_name`. A `Store` only

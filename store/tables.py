@@ -132,35 +132,18 @@ CREATE TABLE IF NOT EXISTS {schema}.privilege_grant (
 );
 
 -- store.results.ReconcileClusterResult: one time the app reconciled a cluster.
-CREATE TABLE IF NOT EXISTS {schema}.reconcile_result (
+CREATE TABLE IF NOT EXISTS {schema}.reconcile_cluster_result (
     id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     cluster text NOT NULL REFERENCES {schema}.cluster ON DELETE CASCADE,
     started_at timestamptz NOT NULL,
-    finished_at timestamptz NOT NULL
-);
-
--- store.results.Result: one step of it.
-CREATE TABLE IF NOT EXISTS {schema}.reconcile_step (
-    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    reconcile_result bigint NOT NULL
-        REFERENCES {schema}.reconcile_result ON DELETE CASCADE,
-    -- store.results.StepPart
-    part text NOT NULL CHECK (part IN ('roles', 'catalog', 'cleanup')),
-    -- The catalog the step is for. NULL = it is for the cluster.
-    catalog text,
-    started_at timestamptz NOT NULL,
     finished_at timestamptz NOT NULL,
-    success boolean NOT NULL,
-    -- Why it failed. NULL = it did not.
-    error text,
-    -- reconciling.planning.plan.PlanSummary as JSON. NULL = it failed before
-    -- there was a plan.
-    plan jsonb,
-    CHECK ((part = 'catalog') = (catalog IS NOT NULL)),
-    CHECK (success = (error IS NULL))
+    -- store.results.ReconcileClusterRoleResult as JSON.
+    roles jsonb NOT NULL,
+    -- A list with a store.results.ReconcileCatalogResult for each declared catalog.
+    catalogs jsonb NOT NULL,
+    -- store.results.DropRoleResult. NULL = the roles failed, so it was skipped.
+    cleanup jsonb
 );
-CREATE INDEX IF NOT EXISTS reconcile_step_result
-    ON {schema}.reconcile_step (reconcile_result);
 """
 
 

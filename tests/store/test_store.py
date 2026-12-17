@@ -22,7 +22,7 @@ from store.results import (
     ReconcileClusterResult,
     ReconcilePlatformResult,
     ReconcileClusterRoleResult,
-    Steps,
+    PreviewClusterResult,
 )
 from store.store import Store
 from tests.browser.cluster import CATALOG, ENDS, PIPELINE, example_declaration
@@ -78,7 +78,7 @@ def successes(result: ReconcileClusterResult) -> list[bool]:
     return [step.success for step in steps if step is not None]
 
 
-def changes(result: ReconcileClusterResult | Steps) -> list[str]:
+def changes(result: ReconcileClusterResult | PreviewClusterResult) -> list[str]:
     steps = (result.roles, *result.catalogs, result.cleanup)
     plans = [step.plan for step in steps if step is not None]
     return [
@@ -356,14 +356,14 @@ def test_the_timer() -> None:
     assert api.list_reconcile_results() == [first]
     with psycopg.connect() as connection:
         connection.execute(
-            "UPDATE zzz_store.reconcile_result SET started_at = %s",
+            "UPDATE zzz_store.reconcile_cluster_result SET started_at = %s",
             (datetime.now(UTC) - timedelta(minutes=11),),
         )
     check_timers()
     assert len(api.list_reconcile_results()) == 2
     api.put_reconcile_interval(cluster_name="local")
     with psycopg.connect() as connection:
-        connection.execute("DELETE FROM zzz_store.reconcile_result")
+        connection.execute("DELETE FROM zzz_store.reconcile_cluster_result")
     check_timers()
     assert api.list_reconcile_results() == [], "its timer is off"
 
@@ -486,8 +486,7 @@ def test_reconciling_with_a_file_that_cannot_be_read_fails(
 def test_an_older_store_keeps_its_clusters_and_timers() -> None:
     api.put_reconcile_interval(cluster_name="local", minutes=30)
     with psycopg.connect() as connection:
-        connection.execute("DROP TABLE zzz_store.reconcile_step")
-        connection.execute("DROP TABLE zzz_store.reconcile_result")
+        connection.execute("DROP TABLE zzz_store.reconcile_cluster_result")
         connection.execute(
             "ALTER TABLE zzz_store.cluster "
             "RENAME COLUMN reconcile_minutes TO pulse_minutes"

@@ -21,14 +21,14 @@ from store.results import (
     DropRoleResult,
     ReconcileCatalogResult,
     ReconcileClusterRoleResult,
-    Steps,
+    PreviewClusterResult,
 )
 from store.store import Store
 
 logger = logging.getLogger(__name__)
 
 
-def preview_cluster(store: Store, cluster: Cluster) -> Steps:
+def preview_cluster(store: Store, cluster: Cluster) -> PreviewClusterResult:
     """What reconcile_cluster would do now. Only reads the cluster, and records nothing."""
     cluster_declaration = store.get_cluster_declaration(cluster=cluster)
     cluster_role_declaration = cluster_declaration.cluster_role_declaration
@@ -36,7 +36,9 @@ def preview_cluster(store: Store, cluster: Cluster) -> Steps:
         cluster=cluster, cluster_role_declaration=cluster_role_declaration
     )
     if not reconcile_cluster_role_result.success:
-        return Steps(roles=reconcile_cluster_role_result, catalogs=(), cleanup=None)
+        return PreviewClusterResult(
+            roles=reconcile_cluster_role_result, catalogs=(), cleanup=None
+        )
     reconcile_catalog_results = tuple(
         _preview_catalog(
             cluster=cluster,
@@ -50,7 +52,7 @@ def preview_cluster(store: Store, cluster: Cluster) -> Steps:
         cluster_role_declaration=cluster_role_declaration,
         catalogs=cluster_declaration.catalogs,
     )
-    return Steps(
+    return PreviewClusterResult(
         roles=reconcile_cluster_role_result,
         catalogs=reconcile_catalog_results,
         cleanup=drop_role_result,

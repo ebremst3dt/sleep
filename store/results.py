@@ -1,26 +1,13 @@
 from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
-from enum import StrEnum
-from pydantic import TypeAdapter
 from reconciling.planning.plan import PlanSummary
-
-# How the plan of a step is stored.
-PLAN_JSON = TypeAdapter(PlanSummary)
-
-
-class StepPart(StrEnum):
-    """No PostgreSQL equivalent: which part of reconciling a cluster a step is. They
-    come in this order."""
-
-    ROLES = "roles"  # the cluster's roles and memberships
-    CATALOG = "catalog"  # the schemas and privileges in one catalog
-    CLEANUP = "cleanup"  # DROP ROLE, once no catalog needs the role
 
 
 @dataclass(frozen=True, kw_only=True)
 class Result:
-    """No PostgreSQL equivalent: how one step went. Each step has its own class of it."""
+    """No PostgreSQL equivalent: what the results of the steps below have in common. It is
+    never used by itself."""
 
     started_at: datetime
     finished_at: datetime
@@ -60,7 +47,7 @@ class DropRoleResult(Result):
 
 
 @dataclass(frozen=True)
-class Steps:
+class PreviewClusterResult:
     """No PostgreSQL equivalent: what reconciling a cluster would do now. A success is
     then only that the plan could be made."""
 
@@ -81,7 +68,7 @@ class ReconcileClusterResult:
     cluster: str  # the app's own name for the cluster
     started_at: datetime
     finished_at: datetime
-    # The same as in Steps.
+    # The same as in PreviewClusterResult.
     roles: ReconcileClusterRoleResult
     catalogs: tuple[ReconcileCatalogResult, ...]
     cleanup: DropRoleResult | None

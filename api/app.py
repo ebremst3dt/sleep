@@ -25,7 +25,7 @@ from reconciling.reconcile import (
 )
 from store.clusters import get_cluster
 from store.declaration import Platform, ClusterSettings
-from store.results import ReconcileClusterResult, Steps
+from store.results import ReconcileClusterResult, PreviewClusterResult
 from store.store import Store
 
 logger = logging.getLogger(__name__)
@@ -201,7 +201,7 @@ def reconcile_now(cluster_name: str) -> ReconcileClusterResult:
 
 
 @app.get("/clusters/{cluster_name}/plan")
-def plan_cluster(cluster_name: str) -> Steps:
+def plan_cluster(cluster_name: str) -> PreviewClusterResult:
     """What the next reconcile of the cluster would do. Changes nothing: the cluster is
     only read. It is not recorded."""
     with Store.connect(config=Config()) as store:

@@ -6,6 +6,8 @@ from datetime import datetime
 import logging
 import psycopg
 from psycopg.types.json import Jsonb
+from pydantic import TypeAdapter
+from pydantic_core import to_jsonable_python
 from config import Config
 from postgres.cluster import Cluster, ClusterDeclaration
 from postgres.role import Role, RoleName
@@ -24,13 +26,10 @@ from store.declaration import (
     save_schema,
 )
 from store.results import (
-    PLAN_JSON,
     DropRoleResult,
     ReconcileCatalogResult,
     ReconcileClusterRoleResult,
     ReconcileClusterResult,
-    Result,
-    StepPart,
 )
 from store.tables import CREATE_TABLES, StoreTables
 from validation import require_reconcile_minutes, require_unique_names
@@ -325,9 +324,9 @@ class Store:
                     AND reconcile_minutes IS NOT NULL
                     AND NOT EXISTS (
                         SELECT
-                        FROM {schema}.reconcile_result
-                        WHERE reconcile_result.cluster = cluster.name
-                            AND reconcile_result.started_at
+                        FROM {schema}.reconcile_cluster_result AS result
+                        WHERE result.cluster = cluster.name
+                            AND result.started_at
                                 > clock_timestamp() - make_interval(mins => reconcile_minutes)
                     )
                 """,
@@ -346,28 +345,27 @@ class Store:
     ) -> ReconcileClusterResult:
         """Stores how it went to reconcile the cluster."""
         row = self._tables.execute(
-            query="INSERT INTO {schema}.reconcile_result (cluster, started_at, finished_at) "
-            "VALUES (%s, %s, %s) RETURNING id",
-            parameters=(cluster, started_at, finished_at),
+            query="""
+                INSERT INTO {schema}.reconcile_cluster_result (
+                    cluster, started_at, finished_at, roles, catalogs, cleanup
+                )
+                VALUES (%s, %s, %s, %s, %s, %s)
+                RETURNING id
+                """,
+            parameters=(
+                cluster,
+                started_at,
+                finished_at,
+                Jsonb(to_jsonable_python(reconcile_cluster_role_result)),
+                Jsonb(to_jsonable_python(reconcile_catalog_results)),
+                None
+                if drop_role_result is None
+                else Jsonb(to_jsonable_python(drop_role_result)),
+            ),
         ).fetchone()
         if row is None:
             raise RuntimeError("the id of the new result was not returned")
         (id,) = row
-        self._save_step(
-            reconcile_result=id,
-            part=StepPart.ROLES,
-            result=reconcile_cluster_role_result,
-        )
-        for reconcile_catalog_result in reconcile_catalog_results:
-            self._save_step(
-                reconcile_result=id,
-                part=StepPart.CATALOG,
-                result=reconcile_catalog_result,
-            )
-        if drop_role_result is not None:
-            self._save_step(
-                reconcile_result=id, part=StepPart.CLEANUP, result=drop_role_result
-            )
         return ReconcileClusterResult(
             id=id,
             cluster=cluster,
@@ -378,30 +376,6 @@ class Store:
             cleanup=drop_role_result,
         )
 
-    def _save_step(self, reconcile_result: int, part: StepPart, result: Result) -> None:
-        plan = result.plan
-        self._tables.execute(
-            query="""
-                INSERT INTO {schema}.reconcile_step (
-                    reconcile_result, part, catalog, started_at, finished_at, success, error,
-                    plan
-                )
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
-                """,
-            parameters=(
-                reconcile_result,
-                part,
-                result.catalog if isinstance(result, ReconcileCatalogResult) else None,
-                result.started_at,
-                result.finished_at,
-                result.success,
-                result.error,
-                None
-                if plan is None
-                else Jsonb(PLAN_JSON.dump_python(plan, mode="json")),
-            ),
-        )
-
     def reconcile_cluster_results(
         self, limit: int, cluster: str | None = None
     ) -> list[ReconcileClusterResult]:
@@ -410,84 +384,30 @@ class Store:
         rows = self._tables.execute(
             query="""
                 SELECT
-                    reconcile_result.id, reconcile_result.cluster, reconcile_result.started_at,
-                    reconcile_result.finished_at
-                FROM {schema}.reconcile_result
-                JOIN {schema}.cluster AS cluster ON cluster.name = reconcile_result.cluster
+                    result.id, result.cluster, result.started_at, result.finished_at,
+                    result.roles, result.catalogs, result.cleanup
+                FROM {schema}.reconcile_cluster_result AS result
+                JOIN {schema}.cluster AS cluster ON cluster.name = result.cluster
                 WHERE cluster.platform = %s
-                    AND (%s::text IS NULL OR reconcile_result.cluster = %s)
-                ORDER BY reconcile_result.id DESC
+                    AND (%s::text IS NULL OR result.cluster = %s)
+                ORDER BY result.id DESC
                 LIMIT %s
                 """,
             parameters=(self.config.platform_name, cluster, cluster, limit),
-        ).fetchall()
-        return self._with_steps(rows=rows)
-
-    def _with_steps(
-        self, rows: Sequence[tuple[int, str, datetime, datetime]]
-    ) -> list[ReconcileClusterResult]:
-        """Each row is the id, cluster, started_at and finished_at of a result."""
-        roles: dict[int, ReconcileClusterRoleResult] = {}
-        cleanups: dict[int, DropRoleResult] = {}
-        catalogs: dict[int, list[ReconcileCatalogResult]] = {id: [] for id, *_ in rows}
-        for (
-            reconcile_result,
-            part,
-            catalog,
-            started_at,
-            finished_at,
-            success,
-            error,
-            plan,
-        ) in self._tables.execute(
-            query="""
-                SELECT
-                    reconcile_result, part, catalog, started_at, finished_at, success, error,
-                    plan
-                FROM {schema}.reconcile_step
-                WHERE reconcile_result = ANY(%s)
-                ORDER BY id
-                """,
-            parameters=(list(catalogs),),
-        ):
-            summary = None if plan is None else PLAN_JSON.validate_python(plan)
-            if part == StepPart.CATALOG:
-                catalogs[reconcile_result].append(
-                    ReconcileCatalogResult(
-                        catalog=catalog,
-                        started_at=started_at,
-                        finished_at=finished_at,
-                        success=success,
-                        error=error,
-                        plan=summary,
-                    )
-                )
-                continue
-            if part == StepPart.ROLES:
-                roles[reconcile_result] = ReconcileClusterRoleResult(
-                    started_at=started_at,
-                    finished_at=finished_at,
-                    success=success,
-                    error=error,
-                    plan=summary,
-                )
-                continue
-            cleanups[reconcile_result] = DropRoleResult(
-                started_at=started_at,
-                finished_at=finished_at,
-                success=success,
-                error=error,
-                plan=summary,
-            )
+        )
+        # The roles, catalogs and cleanup are JSON in the store.
+        adapter = TypeAdapter(ReconcileClusterResult)
         return [
-            ReconcileClusterResult(
-                id=id,
-                cluster=cluster,
-                started_at=started_at,
-                finished_at=finished_at,
-                roles=roles[id],
-                catalogs=tuple(catalogs[id]),
-                cleanup=cleanups.get(id),
+            adapter.validate_python(
+                {
+                    "id": id,
+                    "cluster": cluster_name,
+                    "started_at": started_at,
+                    "finished_at": finished_at,
+                    "roles": roles,
+                    "catalogs": catalogs,
+                    "cleanup": cleanup,
+                }
             )
-            for id, cluster, started_at, finished_at in rows
+            for id, cluster_name, started_at, finished_at, roles, catalogs, cleanup in rows
         ]

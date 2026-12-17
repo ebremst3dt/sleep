@@ -46,6 +46,7 @@ from reconciling.planning.catalog_plan import CatalogPlan
 from reconciling.planning.drop_role_plan import DropRolePlan
 from reconciling.planning.cluster_role_plan import ClusterRolePlan
 from reconciling.planning.text import plans_text
+from reconciling.planning.take_back_plan import TakeBackPlan
 from reconciling.reading.read import read_catalog_state, read_cluster_state
 from reconciling.state import (
     CatalogState,
@@ -232,6 +233,8 @@ def drifted_states(
     )
     catalog_state = CatalogState(
         prefix=NAMES.prefix,
+        host="db.example.com",
+        port=5432,
         catalog=CATALOG,
         # The leftover role may connect, which nothing declares.
         catalog_grants=(
@@ -419,10 +422,14 @@ def print_plans(
             cluster_state=cluster_state,
         ),
         CatalogPlan.make(
-            cluster_role_declaration=cluster_role_declaration,
             catalog=catalog,
-            cluster_state=cluster_state,
             catalog_state=catalog_state,
+            role_names=NAMES,
+            create_schemas=CONFIG.create_schemas,
+        ),
+        TakeBackPlan.make(
+            cluster_role_declaration=cluster_role_declaration,
+            cluster_state=cluster_state,
         ),
         DropRolePlan.make(
             cluster_role_declaration=cluster_role_declaration,

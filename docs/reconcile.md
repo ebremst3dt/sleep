@@ -3,34 +3,33 @@
 Reconciling makes the cluster match what is declared. The code is in
 [reconciling/](../reconciling/).
 
-It has two levels. Roles and memberships belong to the cluster, and schemas and privileges to one
-catalog, so each level has its own plan, and its own transaction. One
+Roles and memberships belong to the cluster, and schemas and privileges to one catalog, so each
+has its own plan, and its own transaction. Each step is about one thing. One
 [reconcile](api.md#reconciles) makes and applies them in this order:
 
 | Step | Plan | What it does |
 | --- | --- | --- |
 | 1. Roles | `ClusterRolePlan.make` | Creates and alters roles, adds and removes memberships, and locks the roles that are not declared. |
-| 2. Catalogs | `CatalogPlan.make`, in each declared catalog | Schemas, grants and revokes. Takes back what roles that are not declared hold there. |
-| 3. Cleanup | `DropRolePlan.make` | Drops the roles that are not declared. |
+| 2. Catalogs | `CatalogPlan.make`, in each declared catalog | Schemas, grants and revokes: what is declared in the catalog. |
+| 3. Cleanup | `TakeBackPlan.make`, in each declared catalog where it is needed, then `DropRolePlan.make` | Takes back every privilege of the roles that are not declared, and drops them. |
 
 A role that is no longer declared loses its access in the first step, whatever happens in the
 catalogs. It is dropped last, because PostgreSQL refuses to drop a role that still holds
-privileges in some catalog.
+privileges in some catalog. The cleanup only connects to the catalogs where such a role has
+something, which is none of them most of the time.
 
 [reconcile.py](../reconciling/reconcile.py) does all of this for a cluster in the
 [store](store.md). One step by hand, for a `catalog` of `cluster_declaration.catalogs` and with a
-connection to it. The roles are the part of the declaration that every plan needs:
+connection to it:
 
 ```python
-cluster_role_declaration = cluster_declaration.cluster_role_declaration
-role_names = cluster_role_declaration.role_names
-cluster_state = read_cluster_state(names=role_names, connection=connection)
+role_names = cluster_declaration.cluster_role_declaration.role_names
 catalog_state = read_catalog_state(names=role_names, connection=connection)
 catalog_plan = CatalogPlan.make(
-    cluster_role_declaration=cluster_role_declaration,
     catalog=catalog,
-    cluster_state=cluster_state,
     catalog_state=catalog_state,
+    role_names=role_names,
+    create_schemas=cluster_declaration.config.create_schemas,
 )
 print(plans_text(plans=[catalog_plan]))
 catalog_plan.apply(connection=connection)
@@ -39,7 +38,7 @@ catalog_plan.apply(connection=connection)
 | In each step | Needs a Postgres connection | What happens | Where |
 | --- | --- | --- | --- |
 | 1. Validate | No | The declaration is checked against itself as it is built. | `Role`, `ClusterDeclaration`, `require_role_name` |
-| 2. Read | Yes, read-only | Fetch the environment's roles and memberships, and for a catalog also its schemas and the privileges they hold in it. | `read_cluster_state`, `read_catalog_state` |
+| 2. Read | Yes, read-only | Fetch the environment's roles and memberships, or for the step of a catalog its schemas and the privileges the roles hold in it. | `read_cluster_state`, `read_catalog_state` |
 | 3. Plan | No | Compare and list the changes needed. Refuse if it cannot work. | `make` of the plan |
 | 4. Apply | Yes, writes | Run the changes in one transaction. | `Plan.apply` |
 
@@ -57,7 +56,7 @@ version has a file in [reconciling/reading/](../reconciling/reading/), listed in
 
 ## What a plan contains
 
-The three plans of a cluster with one catalog, as `plans_text` in
+The plans of a cluster with one catalog, as `plans_text` in
 [text.py](../reconciling/planning/text.py) writes them:
 
 ```text
@@ -72,8 +71,8 @@ Cluster db.example.com:5432
   Catalog warehouse
     + grant SELECT on all tables in schema finance to slp_local_dev_warehouse_finance_read
     - revoke TRUNCATE on all tables in schema finance from slp_local_dev_warehouse_finance_read
-    - take back every privilege from slp_local_dev_leftover
     Warning: schema marts does not exist yet, so its grants were not planned
+    - take back every privilege from slp_local_dev_leftover
 ```
 
 The first section is the cluster, with the changes to roles and memberships.
@@ -86,8 +85,9 @@ colours them for a terminal: green, red, light green for `~`, yellow for a
 warning and pink for an orphaned role. The cluster's heading is blue and a
 catalog's light blue.
 
-The first section has both the first step and the cleanup, so a role that is dropped is
-shown above the catalogs although it is dropped after them.
+The text is in sections and not in steps: a role that is dropped is shown above the catalogs
+although it is dropped after them, and what the cleanup takes back is in the section of its
+catalog.
 
 `plan.changes` has the changes in the order they run. The classes are in
 [change.py](../reconciling/change.py).
@@ -104,7 +104,7 @@ shown above the catalogs although it is dropped after them.
 | `CatalogPlan` | `CreateSchema` | The declared `Schema`. Only with `create_schemas` in the config. |
 | `CatalogPlan` | `GrantPrivileges` | The grant and its `PrivilegeTarget`: the kind of object, the catalog or schema, and for default privileges the creator. |
 | `CatalogPlan` | `RevokePrivileges` | The same as `GrantPrivileges`. |
-| `CatalogPlan` | `TakeBackPrivileges` | The name of the undeclared role that loses every privilege in the catalog. |
+| `TakeBackPlan` | `TakeBackPrivileges` | The name of the undeclared role that loses every privilege in the catalog. |
 | `DropRolePlan` | `DropRole` | The name of the role. |
 
 Every change has a `description`, the line shown above, and `statements`, the SQL
@@ -112,7 +112,7 @@ that makes it. A plan also has:
 
 | Field | What it holds |
 | --- | --- |
-| `catalog` | The catalog its changes are in. Only in a `CatalogPlan`. |
+| `catalog` | The catalog its changes are in. `None` for a `ClusterRolePlan` and a `DropRolePlan`. |
 | `orphaned_roles` | Each undeclared role that still owns objects, and what it owns. |
 | `warnings` | What was skipped or left alone, and why, and the catalog it is about, if any. |
 
@@ -155,7 +155,7 @@ until someone starts a reconcile.
   memberships, but it cannot be dropped and keeps what it owns. See
   [Orphaned roles](#orphaned-roles).
 - A role that is not declared but holds privileges in a catalog that is not declared, or
-  whose step failed. It is locked, and the cleanup warns that it is not dropped.
+  where the cleanup failed. It is locked, and the cleanup warns that it is not dropped.
 - Schemas that are not declared: they are never dropped.
 - Schemas that are declared and do not exist yet, unless the
   [config](../README.md#configuration) says to create them. Their pipeline is
@@ -167,7 +167,7 @@ until someone starts a reconcile.
   [config](../README.md#configuration) says to compare them. Even then, a comment or
   setting the role has and that is not declared is left as it is.
 
-With `remove_undeclared=False` each of the three plans has additions only, and reports
+With `remove_undeclared=False` each of the plans has additions only, and reports
 what it would have removed as warnings.
 
 A declared role that is a member of such a role, or of a role outside the
@@ -192,7 +192,9 @@ if one fails. The connection must not be in autocommit mode.
 
 A plan is refused before anything runs if it cannot work. `ClusterRolePlan.make` refuses a role that
 is a member of one that is neither declared nor in the cluster. `CatalogPlan.make` refuses a
-schema with such a table creator, and a state that was read in another catalog than the given one.
+state that was read in another catalog than the given one. A grant to a role that does not exist, or
+a table creator that does not, is refused by PostgreSQL when the plan is applied, so a plan does
+not show that.
 
 The steps are not one transaction together. If a catalog fails, the changes to the roles stay, and
 new roles lack their grants in that catalog until it succeeds.
@@ -220,8 +222,8 @@ owns:
 
 What it owns in the connected catalog is listed object by object. What it owns in
 another catalog is one row, `objects in catalog X`. A reconcile is connected to the catalog
-`postgres` for the roles, so there the objects are in the plan of each catalog, which has the role
-in its `orphaned_roles` too.
+`postgres` for the roles, so there the objects are in the cleanup, which has the role in its
+`orphaned_roles` too, with what it owns in each declared catalog.
 
 Once its objects are reassigned (`REASSIGN OWNED BY`) or dropped, the next reconcile
 drops the role.

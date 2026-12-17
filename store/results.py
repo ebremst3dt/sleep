@@ -24,7 +24,9 @@ class Result:
 
     started_at: datetime
     finished_at: datetime
-    success: bool  # False = nothing was changed
+    # False = nothing was changed. Only a DropRoleResult, which has a transaction for
+    # each catalog, can have changed something then.
+    success: bool
     error: str | None  # why it failed. None = it did not.
     plan: PlanSummary | None  # None = it failed before there was a plan
 

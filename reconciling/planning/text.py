@@ -4,7 +4,6 @@ from __future__ import annotations
 from collections.abc import Sequence
 from logs import Colour, coloured
 from reconciling.change import LockOutRole
-from reconciling.planning.catalog_plan import CatalogPlan
 from reconciling.planning.plan import ChangeKind, OrphanedRole, Plan, change_kind
 
 _CHANGE_COLOUR = {
@@ -32,16 +31,18 @@ def plans_text(plans: Sequence[Plan], colour: bool = False) -> str:
     host = "localhost" if plans[0].host.startswith("/") else plans[0].host
     heading = f"Cluster {host}:{plans[0].port}"
     lines = [coloured(text=heading, colour=Colour.BLUE) if colour else heading]
+    rows_by_catalog: dict[str, list[str]] = {}
     for plan in plans:
-        if not isinstance(plan, CatalogPlan):
+        if plan.catalog is None:
             lines += _rows(plan=plan, indent="  ", colour=colour)
-    for plan in plans:
-        if not isinstance(plan, CatalogPlan):
             continue
-        rows = _rows(plan=plan, indent="    ", colour=colour)
+        if plan.catalog not in rows_by_catalog:
+            rows_by_catalog[plan.catalog] = []
+        rows_by_catalog[plan.catalog] += _rows(plan=plan, indent="    ", colour=colour)
+    for catalog, rows in rows_by_catalog.items():
         if not rows:
             continue
-        heading = f"  Catalog {plan.catalog}"
+        heading = f"  Catalog {catalog}"
         if colour:
             heading = coloured(text=heading, colour=Colour.LIGHT_BLUE)
         lines += ["", heading, *rows]

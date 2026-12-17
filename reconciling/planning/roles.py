@@ -1,4 +1,6 @@
 from __future__ import annotations
+from collections.abc import Collection
+from postgres.catalog import Catalog
 import logging
 from postgres.cluster import ClusterRoleDeclaration
 from postgres.role import Role, RoleAttribute, RoleName
@@ -146,3 +148,21 @@ def _changed_attributes(role: Role, existing_role: Role) -> list[RoleAttribute]:
         RoleAttribute.VALID_UNTIL: not same_until,
     }
     return [attribute for attribute, changed in differs.items() if changed]
+
+
+def catalogs_to_clear(
+    cluster_role_declaration: ClusterRoleDeclaration,
+    cluster_state: ClusterState,
+    catalogs: Collection[Catalog],
+) -> list[str]:
+    """Those of the catalogs that a role which is not declared owns something or holds a
+    privilege in."""
+    used = {
+        catalog
+        for name in undeclared_roles(
+            cluster_role_declaration=cluster_role_declaration,
+            cluster_state=cluster_state,
+        )
+        for catalog in cluster_state.catalogs_used.get(name, ())
+    }
+    return [catalog.name for catalog in catalogs if catalog.name in used]

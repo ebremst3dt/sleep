@@ -326,9 +326,7 @@ type ClusterRoleChange = (
 )
 
 # No PostgreSQL equivalent: a change in one catalog, in a CatalogPlan.
-type CatalogChange = (
-    CreateSchema | GrantPrivileges | RevokePrivileges | TakeBackPrivileges
-)
+type CatalogChange = CreateSchema | GrantPrivileges | RevokePrivileges
 
 # No PostgreSQL equivalent: any one change a plan can hold.
-type Change = ClusterRoleChange | CatalogChange | DropRole
+type Change = ClusterRoleChange | CatalogChange | TakeBackPrivileges | DropRole

@@ -1,5 +1,5 @@
-"""What the plans of all three steps have in common: see cluster_role_plan, catalog_plan and
-drop_role_plan."""
+"""What all plans have in common: see cluster_role_plan, catalog_plan, take_back_plan
+and drop_role_plan."""
 
 from __future__ import annotations
 from collections.abc import Sequence
@@ -7,7 +7,6 @@ from dataclasses import dataclass
 from enum import StrEnum
 import logging
 import psycopg
-from postgres.cluster import ClusterRoleDeclaration
 from postgres.role import RoleAttribute, RoleName
 from reconciling.apply import apply_changes
 from reconciling.change import (
@@ -24,6 +23,7 @@ from reconciling.change import (
     TakeBackPrivileges,
 )
 from reconciling.state import CatalogState, ClusterState
+from role_names import RoleNames
 
 logger = logging.getLogger(__name__)
 
@@ -100,7 +100,7 @@ class PlanSummary:
     host: str
     port: int
     # current_database(): the catalog the plan is for. None = it is for the cluster's
-    # roles and memberships.
+    # roles and memberships, or for several catalogs: each change has its own.
     catalog: str | None
     changes: tuple[PlannedChange, ...]
     # Undeclared roles that still own objects, for someone to decide about.
@@ -108,11 +108,37 @@ class PlanSummary:
     warnings: tuple[PlanWarning, ...]
 
 
+def joined_summary(summaries: Sequence[PlanSummary]) -> PlanSummary | None:
+    """One summary for a step that has several plans, in the order they run in. A role
+    that is orphaned in several has all that it owns. None when there are none."""
+    if not summaries:
+        return None
+    owned_objects: dict[RoleName, tuple[str, ...]] = {}
+    for summary in summaries:
+        for orphaned in summary.orphaned_roles:
+            owned_before = owned_objects.get(orphaned.name, ())
+            owned_objects[orphaned.name] = owned_before + orphaned.owned_objects
+    return PlanSummary(
+        host=summaries[0].host,
+        port=summaries[0].port,
+        catalog=None,
+        changes=tuple(change for summary in summaries for change in summary.changes),
+        orphaned_roles=tuple(
+            OrphanedRole(name=name, owned_objects=owned)
+            for name, owned in owned_objects.items()
+        ),
+        warnings=tuple(
+            warning for summary in summaries for warning in summary.warnings
+        ),
+    )
+
+
 @dataclass(frozen=True, kw_only=True)
 class Plan:
     """No PostgreSQL equivalent: the changes of one step towards what is declared. Each
-    step has its own class of it, with a make: ClusterRolePlan, then CatalogPlan for each
-    declared catalog, then DropRolePlan.
+    kind has its own class, with a make: ClusterRolePlan, then CatalogPlan for each
+    declared catalog, and for the roles that are not declared TakeBackPlan for each
+    catalog they have something in, then DropRolePlan.
 
     A warning says what was skipped or left in place. None of them stops the plan. With
     remove_undeclared=False, make plans nothing that takes something away, and has a
@@ -122,6 +148,9 @@ class Plan:
     # Where the cluster that the plan is for was reached: see ClusterState.
     host: str
     port: int
+    # current_database(): the catalog that every change is in. None = they are to the
+    # cluster's roles and memberships.
+    catalog: str | None
     changes: tuple[Change, ...]  # in the order they have to run in
     # Undeclared roles that still own objects, for someone to decide about.
     orphaned_roles: tuple[OrphanedRole, ...]
@@ -132,18 +161,15 @@ class Plan:
         apply_changes(changes=self.changes, connection=connection)
 
     def summary(self) -> PlanSummary:
-        return self._summary(catalog=None)
-
-    def _summary(self, catalog: str | None) -> PlanSummary:
         return PlanSummary(
             host=self.host,
             port=self.port,
-            catalog=catalog,
+            catalog=self.catalog,
             changes=tuple(
                 PlannedChange(
                     kind=change_kind(change=change),
                     description=change.description,
-                    catalog=catalog,
+                    catalog=self.catalog,
                 )
                 for change in self.changes
             ),
@@ -212,33 +238,10 @@ def _found(removal: Change) -> str | None:
     return None
 
 
-def require_prefix(
-    cluster_role_declaration: ClusterRoleDeclaration,
-    state: ClusterState | CatalogState,
-) -> None:
-    prefix = cluster_role_declaration.role_names.prefix
+def require_prefix(role_names: RoleNames, state: ClusterState | CatalogState) -> None:
+    prefix = role_names.prefix
     if state.prefix != prefix:
         raise ValueError(
             f"the state was read for roles that start with {state.prefix!r}, "
             f"but the cluster declares roles that start with {prefix!r}"
         )
-
-
-def known_roles(
-    cluster_role_declaration: ClusterRoleDeclaration,
-    cluster_state: ClusterState,
-) -> set[str]:
-    return (
-        {role.name for role in cluster_role_declaration.roles}
-        | set(cluster_state.roles)
-        | cluster_state.other_roles
-    )
-
-
-def raise_all(errors: Sequence[str]) -> None:
-    """With every error at once, not only the first."""
-    if not errors:
-        return
-    for error in errors:
-        logger.error(error)
-    raise ValueError("the plan cannot work: " + "; ".join(sorted(errors)))

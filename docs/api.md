@@ -51,8 +51,9 @@ The plan of a step comes back like this:
 }
 ```
 
-`kind` is `+`, `-` or `~`, as in the plan's text. `catalog` is `null` in the plans of the steps
-`roles` and `cleanup`, whose changes are to the cluster's roles and memberships. The SQL statements are left out, because they can
+`kind` is `+`, `-` or `~`, as in the plan's text. A plan's `catalog` is `null` in the steps
+`roles` and `cleanup`. A change to the cluster's roles or memberships has `null` too, and what the
+`cleanup` takes back in a catalog has that catalog. The SQL statements are left out, because they can
 hold a password hash.
 
 | Status | When |
@@ -108,6 +109,9 @@ the schema's declaration with it. Nor can the only table creator of a schema tha
 `GET /clusters/{cluster}/plan` returns what the next reconcile would do, as `roles`, `catalogs` and
 `cleanup` in the form of a [reconcile's result](#reconciles). Nothing is changed or recorded, so there is no
 `id`.
+
+A plan is made before anything is changed, so its `cleanup` can take back privileges that the
+reconcile's `catalogs` will already have revoked.
 
 A plan cannot tell whether PostgreSQL will accept the changes, such as when the app's own role lacks
 a permission. That is found out in the reconcile: the step then has `success` as `false`, none of its changes are
@@ -170,13 +174,14 @@ started at least its `reconcile_minutes` ago, or when it never had one. That is 
 from the stored results, so restarting the API does not start every cluster again.
 
 A reconcile has three parts, in this order. Each step reads the cluster, makes its plan and
-applies it. The changes of a step are one transaction.
+applies it. The changes of a step are one transaction, except in the `cleanup`, which has one for
+each catalog and one for the drops.
 
 | Part | What it does | Connected to |
 | --- | --- | --- |
 | `roles` | Creates and alters roles, adds and removes memberships, and locks the roles that are not declared. | `postgres` |
-| `catalogs` | One step for each declared catalog: its schemas, grants and revokes. Takes back what roles that are not declared hold there. | That catalog |
-| `cleanup` | Drops the roles that are not declared, now that no catalog needs them. | `postgres` |
+| `catalogs` | One step for each declared catalog: its schemas, grants and revokes. | That catalog |
+| `cleanup` | Takes back every privilege of the roles that are not declared, and drops them. | Each declared catalog where such a role has something, then `postgres` |
 
 When `roles` fails, the rest is skipped, because it needs the roles: `catalogs` is then empty and
 `cleanup` is `null`. When one catalog fails, the other catalogs and the cleanup still go on. New
@@ -184,7 +189,8 @@ roles then lack their grants in that catalog until a later reconcile succeeds.
 
 Each step has `success`. When it is `true`, the plan's changes were committed, all of them or none. A
 plan with no changes is also a success. When it is `false`, nothing was changed: `error` says why, and
-`plan` is `null` when it failed before there was one. In a [plan](#plan), `true` only means that the
+`plan` is `null` when it failed before there was one. Only the `cleanup` can have changed something
+then: when one catalog fails it goes on with the others, and drops the roles that no catalog needs. In a [plan](#plan), `true` only means that the
 plan could be made.
 
 The first reconcile of a new cluster already applies its plans: it removes every role of the

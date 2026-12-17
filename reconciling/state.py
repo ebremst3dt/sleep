@@ -75,6 +75,9 @@ class CatalogState:
     # No PostgreSQL equivalent: what the role names of the environment that was read
     # start with, such as slp_local_dev_.
     prefix: str
+    # Where the cluster was reached: the same as in ClusterState.
+    host: str
+    port: int
     catalog: str  # current_database(): the catalog that was read
     # A grant below is what one grantee holds on one object: the object is the key
     # it is stored under, and the grant has every privilege the grantee holds on it.

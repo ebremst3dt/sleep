@@ -96,13 +96,20 @@ def test_an_old_role_is_locked_first_and_dropped_last() -> None:
     result = api.reconcile_now(cluster_name="local")
     assert described(result=result) == {
         "roles": [f"lock role {OLD}", f"remove {OLD} from {RAW_READ}"],
-        CATALOG: [f"take back every privilege from {OLD}"],
-        OTHER_CATALOG: [f"take back every privilege from {OLD}"],
-        "cleanup": [f"drop role {OLD}"],
+        CATALOG: [],
+        OTHER_CATALOG: [],
+        "cleanup": [
+            f"take back every privilege from {OLD}",
+            f"take back every privilege from {OLD}",
+            f"drop role {OLD}",
+        ],
     }
     assert old_role() is None
     assert planned.cleanup is not None and result.cleanup is not None
     assert planned.cleanup.plan == result.cleanup.plan, "the plan said so before"
+    assert result.cleanup.plan is not None
+    where = [change.catalog for change in result.cleanup.plan.changes]
+    assert where == [*sorted((CATALOG, OTHER_CATALOG)), None]
 
 
 def test_an_old_role_has_no_access_when_a_catalog_fails() -> None:
@@ -117,6 +124,9 @@ def test_an_old_role_has_no_access_when_a_catalog_fails() -> None:
     ]
     assert old_role() == LOCKED
     assert result.cleanup is not None and result.cleanup.plan is not None
+    assert not result.cleanup.success
+    assert (result.cleanup.error or "").startswith(f"catalog {OTHER_CATALOG}: ")
+    assert [change.catalog for change in result.cleanup.plan.changes] == [CATALOG]
     assert [warning.message for warning in result.cleanup.plan.warnings] == [
         f"role {OLD} holds privileges in catalog {OTHER_CATALOG}, so it is not dropped"
     ]
@@ -152,12 +162,10 @@ def test_an_old_role_that_owns_something_is_locked_and_keeps_it() -> None:
         OLD,
         (f"objects in catalog {CATALOG}",),
     )
-    owned = {
-        step.catalog: [each.owned_objects for each in step.plan.orphaned_roles]
-        for step in result.catalogs
-        if step.plan is not None
-    }
-    assert owned == {CATALOG: [("table public.loose",)], OTHER_CATALOG: []}
+    assert result.cleanup is not None and result.cleanup.plan is not None
+    (orphaned,) = result.cleanup.plan.orphaned_roles
+    assert (orphaned.name, orphaned.owned_objects) == (OLD, ("table public.loose",))
+    assert result.cleanup.plan.changes == ()
     in_catalog(catalog=CATALOG, statement="SELECT FROM public.loose")  # still there
     in_catalog(catalog=CATALOG, statement="DROP TABLE public.loose")
     api.reconcile_now(cluster_name="local")

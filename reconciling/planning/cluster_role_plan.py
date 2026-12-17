@@ -1,6 +1,7 @@
 from __future__ import annotations
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
+import logging
 from postgres.cluster import ClusterRoleDeclaration
 from reconciling.change import ClusterRoleChange
 from reconciling.planning.memberships import (
@@ -10,8 +11,6 @@ from reconciling.planning.memberships import (
 from reconciling.planning.plan import (
     OrphanedRole,
     Plan,
-    known_roles,
-    raise_all,
     removal_warnings,
     require_prefix,
     without_removals,
@@ -25,6 +24,8 @@ from reconciling.planning.roles import (
     undeclared_roles,
 )
 from reconciling.state import ClusterState
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -47,7 +48,7 @@ class ClusterRolePlan(Plan):
         Raises for a role that is a member of a role which is neither declared nor in
         the cluster, and for a state that was read for another environment."""
         require_prefix(
-            cluster_role_declaration=cluster_role_declaration, state=cluster_state
+            role_names=cluster_role_declaration.role_names, state=cluster_state
         )
         cluster_role_declaration = _without_ended_memberships(
             cluster_role_declaration=cluster_role_declaration
@@ -89,6 +90,7 @@ class ClusterRolePlan(Plan):
         plan = cls(
             host=cluster_state.host,
             port=cluster_state.port,
+            catalog=None,
             changes=tuple(
                 changes if remove_undeclared else without_removals(changes=changes)
             ),
@@ -126,16 +128,21 @@ def _require_parents_exist(
     cluster_role_declaration: ClusterRoleDeclaration,
     cluster_state: ClusterState,
 ) -> None:
-    known = known_roles(
-        cluster_role_declaration=cluster_role_declaration,
-        cluster_state=cluster_state,
+    known = (
+        {role.name for role in cluster_role_declaration.roles}
+        | set(cluster_state.roles)
+        | cluster_state.other_roles
     )
-    raise_all(
-        errors=[
-            f"{role.name} is a member of {parent}, which is neither "
-            "declared nor in the cluster"
-            for role in cluster_role_declaration.roles
-            for parent in role.member_of
-            if parent not in known
-        ]
+    errors = sorted(
+        f"{role.name} is a member of {parent}, which is neither "
+        "declared nor in the cluster"
+        for role in cluster_role_declaration.roles
+        for parent in role.member_of
+        if parent not in known
     )
+    if not errors:
+        return
+    # Every one of them, not only the first.
+    for error in errors:
+        logger.error(error)
+    raise ValueError("the plan cannot work: " + "; ".join(errors))

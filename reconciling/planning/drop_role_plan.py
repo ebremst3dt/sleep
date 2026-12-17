@@ -16,8 +16,8 @@ from reconciling.state import ClusterState
 
 @dataclass(frozen=True, kw_only=True)
 class DropRolePlan(Plan):
-    """No PostgreSQL equivalent: drops the roles that are not declared, after every
-    catalog has taken back their privileges.
+    """No PostgreSQL equivalent: drops the roles that are not declared, after a
+    TakeBackPlan for each catalog they had privileges in.
 
     It leaves alone a role that owns objects, which ClusterRolePlan has in its orphaned_roles,
     and one that still holds privileges in a catalog, which it warns about."""
@@ -39,7 +39,7 @@ class DropRolePlan(Plan):
 
         Raises for a state that was read for another environment."""
         require_prefix(
-            cluster_role_declaration=cluster_role_declaration, state=cluster_state
+            role_names=cluster_role_declaration.role_names, state=cluster_state
         )
         changes: list[DropRole] = []
         warnings: list[PlanWarning] = []
@@ -70,6 +70,7 @@ class DropRolePlan(Plan):
         plan = cls(
             host=cluster_state.host,
             port=cluster_state.port,
+            catalog=None,
             changes=tuple(changes),
             orphaned_roles=(),
             warnings=tuple(warnings),

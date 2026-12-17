@@ -283,6 +283,8 @@ def read_catalog_state(
     )
     catalog_state = CatalogState(
         prefix=prefix,
+        host=connection.info.host,
+        port=connection.info.port,
         catalog=catalog,
         catalog_grants=_grants(
             held=(

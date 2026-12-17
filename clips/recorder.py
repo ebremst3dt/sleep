@@ -24,15 +24,18 @@ _STAGE = """
     style.textContent = `
         /* who to act as, and the key for the next user, which is the last but one */
         footer .dev, footer .keys button:nth-last-child(2) { display: none !important; }
+        /* popovers, so that they can be shown above an open dialog: see _raise */
+        #caption, #pointer { margin: 0; border: 0; overflow: visible; }
         #caption {
-            position: fixed; top: 14px; left: 50%; transform: translateX(-50%);
-            z-index: 1000; width: max-content; max-width: 560px; padding: 10px 20px;
+            position: fixed; inset: 14px auto auto 50%; transform: translateX(-50%);
+            width: max-content; max-width: 560px; padding: 10px 20px;
             border-radius: 10px; background: #ffc83d; color: #1c0b0e;
             font: 600 17px/1.35 system-ui; text-align: center; pointer-events: none;
             box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5); transition: opacity 0.25s;
         }
         #pointer {
-            position: fixed; left: 0; top: 0; z-index: 1001; pointer-events: none;
+            position: fixed; inset: 0 auto auto 0; padding: 0; background: none;
+            pointer-events: none;
             transform: translate(760px, 480px);
             transition: transform ${MOVE}ms cubic-bezier(0.4, 0, 0.2, 1);
             filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.6));
@@ -52,9 +55,13 @@ _STAGE = """
     pointer.innerHTML = `<svg width="26" height="30" viewBox="0 0 26 30">
         <path d="M2 2v22l6-5 4 9 4-2-4-8h8z" fill="#fff" stroke="#000" stroke-width="1.6"
             stroke-linejoin="round"/></svg>`;
-    for (const each of [caption, pointer]) each.setAttribute('aria-hidden', 'true');
     document.head.append(style);
-    document.body.append(caption, pointer);
+    for (const each of [caption, pointer]) {
+        each.setAttribute('aria-hidden', 'true');
+        each.popover = 'manual';
+        document.body.append(each);
+        each.showPopover();
+    }
 }
 """.replace("${MOVE}", str(MOVE))
 
@@ -72,6 +79,18 @@ class Clip:
     _folder: Path
     _frames: list[_Frame] = field(default_factory=list)
 
+    def _raise(self) -> None:
+        """Puts the caption and the pointer above a dialog that has opened."""
+        self.page.evaluate(
+            """() => {
+                for (const id of ['caption', 'pointer']) {
+                    const each = document.getElementById(id);
+                    each.hidePopover();
+                    each.showPopover();
+                }
+            }"""
+        )
+
     def say(self, text: str) -> None:
         """Stays until the next one. There is time to read it before anything happens."""
         self.page.evaluate(
@@ -88,12 +107,23 @@ class Clip:
         at.scroll_into_view_if_needed()
         box = at.bounding_box()
         assert box is not None
+        self._move(
+            x=box["x"] + min(box["width"] / 2, 60), y=box["y"] + box["height"] / 2
+        )
+
+    def step_aside(self, within: Locator) -> None:
+        """The pointer goes to the bottom right of it, so that it hides no text."""
+        box = within.bounding_box()
+        assert box is not None
+        self._move(x=box["x"] + box["width"] - 90, y=box["y"] + box["height"] - 45)
+
+    def _move(self, x: float, y: float) -> None:
         self.page.evaluate(
             """([x, y]) => {
                 const pointer = document.getElementById('pointer');
                 pointer.style.transform = `translate(${x}px, ${y}px)`;
             }""",
-            [box["x"] + min(box["width"] / 2, 60), box["y"] + box["height"] / 2],
+            [x, y],
         )
         self.page.wait_for_timeout(MOVE + 150)
 
@@ -109,12 +139,27 @@ class Clip:
         )
         self.page.wait_for_timeout(200)
         at.click()
-        self.page.wait_for_timeout(600)
+        self.page.wait_for_timeout(100)
+        self._raise()
+        self.page.wait_for_timeout(500)
 
     def write(self, into: Locator, text: str) -> None:
         self.click(at=into)
         into.press_sequentially(text, delay=55)
         self.page.wait_for_timeout(400)
+
+    def write_more(self, into: Locator, text: str) -> None:
+        """Goes on where write stopped."""
+        into.press_sequentially(text, delay=45)
+        self.page.wait_for_timeout(700)
+
+    def press(self, key: str) -> None:
+        """A key of the app, such as p, which does nothing while a field has the focus."""
+        self.page.evaluate("document.activeElement?.blur()")
+        self.page.keyboard.press(key)
+        self.page.wait_for_timeout(100)
+        self._raise()
+        self.page.wait_for_timeout(500)
 
     def set_day(self, into: Locator, day: str) -> None:
         self.point(at=into)

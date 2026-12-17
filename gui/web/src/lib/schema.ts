@@ -851,8 +851,6 @@ export interface components {
          *     Used both for a role that is declared and for one read from the cluster: see
          *     reconciling.reading.state.ClusterState. One that was read never has a password, which is
          *     not read.
-         *
-         *     Field metadata names the matching column in pg_roles; see postgres_columns().
          */
         Role: {
             /** Name */

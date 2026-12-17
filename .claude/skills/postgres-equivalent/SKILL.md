@@ -59,8 +59,8 @@ admin_of: tuple[RoleName, ...] = ()
 - On a class or enum: the first sentence of its docstring. This is a reason to write a
   docstring under the `docstrings` skill, which otherwise leaves simple classes without
   one.
-- `field(metadata=column("rol..."))` names the system catalog column for code. It does
-  not replace the comment; the comment names the SQL syntax.
+- A field with a column in the system catalog has the column in parentheses after the
+  SQL syntax: `# LOGIN / NOLOGIN (rolcanlogin): may connect.`
 
 ## Wording
 

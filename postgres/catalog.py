@@ -1,9 +1,8 @@
 from __future__ import annotations
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from enum import StrEnum
 from typing import LiteralString
 from psycopg import sql
-from columns import column
 from postgres.grants import grantee_sql, require_declared_grantees, require_grantee
 from postgres.role import RoleName, require_role_name
 from postgres.schema import Schema
@@ -61,30 +60,27 @@ class CatalogGrant:
 class Catalog:
     """CREATE DATABASE. Catalog is the SQL-standard name; PostgreSQL's own syntax
     says DATABASE.
-
-    Field metadata names the matching column in pg_database; see postgres_columns().
     """
 
-    name: str = field(metadata=column(name="datname"))  # the name after CREATE DATABASE
-    # OWNER in CREATE DATABASE. None = the role running the statement.
-    owner: RoleName | None = field(default=None, metadata=column(name="datdba"))
-    # ENCODING in CREATE DATABASE, such as UTF8. None = taken from the template.
-    encoding: str | None = field(default=None, metadata=column(name="encoding"))
+    name: str  # the name after CREATE DATABASE (datname)
+    # OWNER in CREATE DATABASE (datdba). None = the role running the statement.
+    owner: RoleName | None = None
+    # ENCODING in CREATE DATABASE (encoding), such as UTF8. None = taken from the
+    # template.
+    encoding: str | None = None
     # TEMPLATE in CREATE DATABASE: the catalog this one is copied from.
     # None = template1.
     template: str | None = None
     # CONNECTION LIMIT -1, which is how PostgreSQL writes "no limit".
     unlimited_connections: bool = True
-    # CONNECTION LIMIT n: how many connections the catalog accepts at once.
-    connection_limit: NonNegativeInt | None = field(
-        default=None, metadata=column(name="datconnlimit")
-    )
-    # ALLOW_CONNECTIONS: when false, nobody can connect to the catalog.
-    allow_connections: bool = field(default=True, metadata=column(name="datallowconn"))
-    # IS_TEMPLATE: any role with CREATEDB may copy the catalog.
-    is_template: bool = field(default=False, metadata=column(name="datistemplate"))
-    # GRANT ... ON DATABASE
-    grants: tuple[CatalogGrant, ...] = field(default=(), metadata=column(name="datacl"))
+    # CONNECTION LIMIT n (datconnlimit): how many connections the catalog accepts at
+    # once.
+    connection_limit: NonNegativeInt | None = None
+    # ALLOW_CONNECTIONS (datallowconn): when false, nobody can connect to the catalog.
+    allow_connections: bool = True
+    # IS_TEMPLATE (datistemplate): any role with CREATEDB may copy the catalog.
+    is_template: bool = False
+    grants: tuple[CatalogGrant, ...] = ()  # GRANT ... ON DATABASE (datacl)
     # The schemas in the catalog that privileges are declared for, with CREATE SCHEMA
     # for one that is missing. Their statements run while connected to this catalog.
     schemas: tuple[Schema, ...] = ()

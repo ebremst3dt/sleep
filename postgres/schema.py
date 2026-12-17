@@ -1,8 +1,7 @@
 from __future__ import annotations
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from enum import StrEnum
 from psycopg import sql
-from columns import column
 from postgres.grants import (
     SequenceGrant,
     TableGrant,
@@ -69,19 +68,16 @@ class Schema:
     role that creates tables in the schema has to be the owner or be listed in
     table_creators. Tables created by any other role are not covered until the
     grants are made again.
-
-    Field metadata names the matching column in pg_namespace.
     """
 
-    name: str = field(metadata=column(name="nspname"))  # the name after CREATE SCHEMA
-    # AUTHORIZATION in CREATE SCHEMA: used when the schema is created, and never
-    # changed on a schema that exists. None = the role running the statement.
-    owner: RoleName | None = field(default=None, metadata=column(name="nspowner"))
+    name: str  # the name after CREATE SCHEMA (nspname)
+    # AUTHORIZATION in CREATE SCHEMA (nspowner): used when the schema is created, and
+    # never changed on a schema that exists. None = the role running the statement.
+    owner: RoleName | None = None
     # FOR ROLE in ALTER DEFAULT PRIVILEGES: the roles, besides the owner, whose
     # future tables are covered.
     table_creators: tuple[RoleName, ...] = ()
-    # GRANT ... ON SCHEMA
-    grants: tuple[SchemaGrant, ...] = field(default=(), metadata=column(name="nspacl"))
+    grants: tuple[SchemaGrant, ...] = ()  # GRANT ... ON SCHEMA (nspacl)
     table_grants: tuple[TableGrant, ...] = ()  # GRANT ... ON ALL TABLES IN SCHEMA
     # GRANT ... ON ALL SEQUENCES IN SCHEMA
     sequence_grants: tuple[SequenceGrant, ...] = ()

@@ -6,7 +6,6 @@ from enum import StrEnum
 import re
 from typing import LiteralString
 from psycopg import sql
-from columns import column
 from postgres.constants import PostgresConstants
 from validation import (
     NonNegativeInt,
@@ -96,48 +95,42 @@ class Role:
     Used both for a role that is declared and for one read from the cluster: see
     reconciling.reading.state.ClusterState. One that was read never has a password, which is
     not read.
-
-    Field metadata names the matching column in pg_roles; see postgres_columns().
     """
 
-    # The name after CREATE ROLE.
-    name: RoleName = field(metadata=column(name="rolname"))
-    # SUPERUSER / NOSUPERUSER: skips every permission check.
-    superuser: bool = field(default=False, metadata=column(name="rolsuper"))
-    # INHERIT / NOINHERIT: uses the privileges of the roles it is a member of
-    # without having to SET ROLE to them.
-    inherit: bool = field(default=True, metadata=column(name="rolinherit"))
-    # CREATEROLE / NOCREATEROLE: may create roles and manage the ones it created.
-    create_role: bool = field(default=False, metadata=column(name="rolcreaterole"))
-    # CREATEDB / NOCREATEDB: may create catalogs.
-    create_catalog: bool = field(default=False, metadata=column(name="rolcreatedb"))
-    # LOGIN / NOLOGIN: may connect. Without it the role only serves as a group.
+    name: RoleName  # the name after CREATE ROLE (rolname)
+    # SUPERUSER / NOSUPERUSER (rolsuper): skips every permission check.
+    superuser: bool = False
+    # INHERIT / NOINHERIT (rolinherit): uses the privileges of the roles it is a
+    # member of without having to SET ROLE to them.
+    inherit: bool = True
+    # CREATEROLE / NOCREATEROLE (rolcreaterole): may create roles and manage the ones
+    # it created.
+    create_role: bool = False
+    # CREATEDB / NOCREATEDB (rolcreatedb): may create catalogs.
+    create_catalog: bool = False
+    # LOGIN / NOLOGIN (rolcanlogin): may connect. Without it the role only serves as a
+    # group.
     # In a ClusterDeclaration, the name of a role that can log in must say whether it is a human
     # or a service account; see role_names.RoleNames.
-    login: bool = field(default=False, metadata=column(name="rolcanlogin"))
-    # REPLICATION / NOREPLICATION: may start streaming replication.
-    replication: bool = field(default=False, metadata=column(name="rolreplication"))
-    # BYPASSRLS / NOBYPASSRLS: is not restricted by row-level security policies.
-    bypass_rls: bool = field(default=False, metadata=column(name="rolbypassrls"))
+    login: bool = False
+    # REPLICATION / NOREPLICATION (rolreplication): may start streaming replication.
+    replication: bool = False
+    # BYPASSRLS / NOBYPASSRLS (rolbypassrls): is not restricted by row-level security
+    # policies.
+    bypass_rls: bool = False
     # CONNECTION LIMIT -1, which is how PostgreSQL writes "no limit".
     unlimited_connections: bool = True
-    # CONNECTION LIMIT n: how many connections the role may have open at once.
-    connection_limit: NonNegativeInt | None = field(
-        default=None, metadata=column(name="rolconnlimit")
-    )
-    # PASSWORD '...'. A SCRAM-SHA-256 hash, never plain text; see
+    # CONNECTION LIMIT n (rolconnlimit): how many connections the role may have open at
+    # once.
+    connection_limit: NonNegativeInt | None = None
+    # PASSWORD '...' (rolpassword). A SCRAM-SHA-256 hash, never plain text; see
     # postgres.password.hash_password.
-    hashed_password: str | None = field(
-        default=None, repr=False, metadata=column(name="rolpassword")
-    )
-    # VALID UNTIL '...': the password stops working after this time.
-    valid_until: datetime | None = field(
-        default=None, metadata=column(name="rolvaliduntil")
-    )
-    # ALTER ROLE ... SET; use a tuple for list-valued settings like search_path.
-    config: dict[str, str | tuple[str, ...]] = field(
-        default_factory=dict, metadata=column(name="rolconfig")
-    )
+    hashed_password: str | None = field(default=None, repr=False)
+    # VALID UNTIL '...' (rolvaliduntil): the password stops working after this time.
+    valid_until: datetime | None = None
+    # ALTER ROLE ... SET (rolconfig); use a tuple for list-valued settings like
+    # search_path.
+    config: dict[str, str | tuple[str, ...]] = field(default_factory=dict)
     # IN ROLE in CREATE ROLE, or GRANT role TO this role afterwards; stored in
     # pg_auth_members. The role gets everything these roles have. A role read from
     # the cluster can be a member of any role, such as pg_monitor; a ClusterDeclaration only

@@ -25,7 +25,7 @@ flowchart TD
     end
 
     server -- "declared roles" --> api
-    clusters[/"Clusters file<br/>names and DSNs"/] --> reconcile
+    clusters[/"Clusters file<br/>names and URIs"/] --> reconcile
 
     subgraph postgres ["PostgreSQL for the app's own tables"]
         gui_tables[("zzz_gui<br/>people, granters, carts, requests,<br/>snapshots, audit")]

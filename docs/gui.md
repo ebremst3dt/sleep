@@ -298,17 +298,20 @@ npm run dev
 the Python classes; run it when a class that the GUI's server returns has changed.
 
 The store must hold a cluster. This stores the one in [example.py](../example.py),
-with the connection that the `PG*` variables name, and replaces a cluster called
-`local`:
+with the connection that the `PG*` variables name, and replaces what is declared for a cluster
+called `local`, here the one on port 5432:
 
 ```sh
 python -c '
-import psycopg
-from example import CONFIG, example_cluster
-from store.declaration import create_tables, save_cluster
-with psycopg.connect() as connection:
-    create_tables(connection, CONFIG)
-    save_cluster(connection, example_cluster(connection))
+from example import CLUSTER, CONFIG, example_declaration
+from postgres.cluster import Cluster
+from store.store import Store
+with Store.connect(config=CONFIG) as store:
+    store.create_tables()
+    store.track_clusters(
+        clusters=[Cluster.at(name=CLUSTER, host="localhost", port=5432)]
+    )
+    store.save_declaration(declaration=example_declaration(connection=store.connection))
 '
 ```
 

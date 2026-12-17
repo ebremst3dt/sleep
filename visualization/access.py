@@ -2,15 +2,15 @@
 
 from __future__ import annotations
 from collections.abc import Collection
-from postgres.cluster import Cluster
+from postgres.cluster import ClusterDeclaration
 from postgres.role import RoleName
 from role_names import RoleNames, RoleType
 
 
-def access_tree(cluster: Cluster, role: RoleName) -> str:
+def access_tree(declaration: ClusterDeclaration, role: RoleName) -> str:
     """The role and, nested under it, every role it is a member of. Roles it is
     only an admin of are listed too, marked as giving it no access."""
-    by_name = {each.name: each for each in cluster.roles}
+    by_name = {each.name: each for each in declaration.roles}
     if role not in by_name:
         raise ValueError(f"unknown role {role!r}")
 
@@ -21,7 +21,7 @@ def access_tree(cluster: Cluster, role: RoleName) -> str:
     def lines(name: RoleName, prefix: str) -> list[str]:
         known = by_name.get(name)
         parents = known.member_of if known is not None else ()
-        administered = cluster.membership_admins.get(name, ())
+        administered = declaration.membership_admins.get(name, ())
         entries = [(parent, True) for parent in parents]
         entries += [(other, False) for other in administered]
         result: list[str] = []

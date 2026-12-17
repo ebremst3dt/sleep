@@ -1,6 +1,6 @@
 from __future__ import annotations
 import logging
-from postgres.cluster import Cluster
+from postgres.cluster import ClusterDeclaration
 from postgres.role import Role, RoleAttribute, RoleName
 from reconciling.change import (
     AlterRole,
@@ -15,17 +15,21 @@ from reconciling.state import ClusterState
 logger = logging.getLogger(__name__)
 
 
-def plan_role_creations(cluster: Cluster, state: ClusterState) -> list[CreateRole]:
+def plan_role_creations(
+    declaration: ClusterDeclaration, state: ClusterState
+) -> list[CreateRole]:
     return [
         CreateRole(role=role)
-        for role in cluster.roles_in_creation_order()
+        for role in declaration.roles_in_creation_order()
         if role.name not in state.roles
     ]
 
 
-def plan_role_alterations(cluster: Cluster, state: ClusterState) -> list[AlterRole]:
+def plan_role_alterations(
+    declaration: ClusterDeclaration, state: ClusterState
+) -> list[AlterRole]:
     changes: list[AlterRole] = []
-    for role in cluster.roles_in_creation_order():
+    for role in declaration.roles_in_creation_order():
         existing_role = state.roles.get(role.name)
         if existing_role is None:
             continue
@@ -40,13 +44,15 @@ def plan_role_alterations(cluster: Cluster, state: ClusterState) -> list[AlterRo
     return changes
 
 
-def plan_role_comments(cluster: Cluster, state: ClusterState) -> list[CommentOnRole]:
+def plan_role_comments(
+    declaration: ClusterDeclaration, state: ClusterState
+) -> list[CommentOnRole]:
     """Only with compare_role_comments, and only for a role that declares a
     comment: one without keeps the comment it has."""
-    if not cluster.config.compare_role_comments:
+    if not declaration.config.compare_role_comments:
         return []
     changes: list[CommentOnRole] = []
-    for role in cluster.roles_in_creation_order():
+    for role in declaration.roles_in_creation_order():
         existing_role = state.roles.get(role.name)
         if existing_role is None or role.comment is None:
             continue
@@ -57,13 +63,15 @@ def plan_role_comments(cluster: Cluster, state: ClusterState) -> list[CommentOnR
     return changes
 
 
-def plan_role_settings(cluster: Cluster, state: ClusterState) -> list[SetRoleSettings]:
+def plan_role_settings(
+    declaration: ClusterDeclaration, state: ClusterState
+) -> list[SetRoleSettings]:
     """Only with compare_role_settings. A setting the role has and that is not
     declared is left as it is."""
-    if not cluster.config.compare_role_settings:
+    if not declaration.config.compare_role_settings:
         return []
     changes: list[SetRoleSettings] = []
-    for role in cluster.roles_in_creation_order():
+    for role in declaration.roles_in_creation_order():
         existing_role = state.roles.get(role.name)
         if existing_role is None:
             continue
@@ -80,11 +88,13 @@ def plan_role_settings(cluster: Cluster, state: ClusterState) -> list[SetRoleSet
     return changes
 
 
-def undroppable_roles(cluster: Cluster, state: ClusterState) -> list[RoleName]:
+def undroppable_roles(
+    declaration: ClusterDeclaration, state: ClusterState
+) -> list[RoleName]:
     """The roles that are in the cluster, not declared, and cannot be dropped: each
     owns objects or holds privileges in another catalog. They are locked out
     instead, and Plan.make warns about them."""
-    declared = {role.name for role in cluster.roles}
+    declared = {role.name for role in declaration.roles}
     return [
         name
         for name in sorted(state.roles)
@@ -93,21 +103,25 @@ def undroppable_roles(cluster: Cluster, state: ClusterState) -> list[RoleName]:
     ]
 
 
-def plan_role_lock_outs(cluster: Cluster, state: ClusterState) -> list[LockOutRole]:
+def plan_role_lock_outs(
+    declaration: ClusterDeclaration, state: ClusterState
+) -> list[LockOutRole]:
     """Only the undroppable roles that can log in. Their memberships are taken away
     by plan_membership_removals."""
     return [
         LockOutRole(name=name)
-        for name in undroppable_roles(cluster=cluster, state=state)
+        for name in undroppable_roles(declaration=declaration, state=state)
         if state.roles[name].login
     ]
 
 
-def plan_role_drops(cluster: Cluster, state: ClusterState) -> list[DropRole]:
+def plan_role_drops(
+    declaration: ClusterDeclaration, state: ClusterState
+) -> list[DropRole]:
     """The roles that are in the cluster and not declared, except the undroppable
     ones."""
-    declared = {role.name for role in cluster.roles}
-    undroppable = undroppable_roles(cluster=cluster, state=state)
+    declared = {role.name for role in declaration.roles}
+    undroppable = undroppable_roles(declaration=declaration, state=state)
     return [
         DropRole(name=name)
         for name in sorted(state.roles)

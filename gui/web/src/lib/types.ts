@@ -6,7 +6,7 @@ type Schemas = components['schemas'];
 
 // Never with the password hash: the backend leaves it out.
 export type Role = Required<Omit<Schemas['Role'], 'hashed_password'>>;
-export type Cluster = Schemas['StoredCluster'];
+export type Cluster = Schemas['ClusterSettings'];
 export type Platform = Schemas['ShownPlatform'];
 export type User = Schemas['User'];
 // Of a change, only what is asked for is sent: the server sets the rest.

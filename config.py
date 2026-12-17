@@ -67,7 +67,7 @@ class Config:
         default_factory=partial(env_var_int, "RK_POSTGRES_VERSION", 18, required=True)
     )
     # Whether anything may be granted to PUBLIC, PostgreSQL's word for every role.
-    # When False, a Cluster refuses a grant with public=True.
+    # When False, a ClusterDeclaration refuses a grant with public=True.
     # RK_ALLOW_PUBLIC ("true" or "false"), or True.
     allow_public: bool = field(
         default_factory=partial(env_var_bool, "RK_ALLOW_PUBLIC", True, required=True)
@@ -94,8 +94,8 @@ class Config:
     create_schemas: bool = field(
         default_factory=partial(env_var_bool, "RK_CREATE_SCHEMAS", False, required=True)
     )
-    # The file that lists the clusters, each with its name and DSN: see
-    # store.cluster_file. None = the clusters are only those saved in the store, and are
+    # The file that lists the clusters, each with its name and URI: see
+    # store.clusters_file. None = the clusters are only those saved in the store, and are
     # connected to with the libpq environment variables. RK_CLUSTERS_FILE, or None.
     clusters_file: str | None = field(
         default_factory=partial(env_var, "RK_CLUSTERS_FILE", should_print_unset=False)

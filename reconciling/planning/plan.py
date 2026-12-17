@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 from enum import StrEnum
 import logging
 from logs import Colour, coloured
-from postgres.cluster import Cluster
+from postgres.cluster import ClusterDeclaration
 from postgres.role import RoleAttribute, RoleName
 from reconciling.change import (
     AddMembership,
@@ -148,7 +148,10 @@ class Plan:
 
     @classmethod
     def make(
-        cls, cluster: Cluster, state: ClusterState, remove_undeclared: bool = True
+        cls,
+        declaration: ClusterDeclaration,
+        state: ClusterState,
+        remove_undeclared: bool = True,
     ) -> Plan:
         """Compares what the cluster declares with the state that was read. Needs no
         connection.
@@ -164,21 +167,21 @@ class Plan:
         """
         # From here on a membership that has ended is one that is not declared.
         now = datetime.now(UTC)
-        cluster = replace(
-            cluster,
+        declaration = replace(
+            declaration,
             roles=tuple(
-                role.without_ended_memberships(now=now) for role in cluster.roles
+                role.without_ended_memberships(now=now) for role in declaration.roles
             ),
         )
-        prefix = cluster.role_names.prefix
+        prefix = declaration.role_names.prefix
         if state.prefix != prefix:
             raise ValueError(
                 f"the state was read for roles that start with {state.prefix!r}, "
                 f"but the cluster declares roles that start with {prefix!r}"
             )
-        declared_catalogs = [catalog.name for catalog in cluster.catalogs]
+        declared_catalogs = [catalog.name for catalog in declaration.catalogs]
         declares_privileges = any(
-            catalog.grants or catalog.schemas for catalog in cluster.catalogs
+            catalog.grants or catalog.schemas for catalog in declaration.catalogs
         )
         # With the connected catalog declared, the other catalogs are only skipped: each
         # is reconciled over its own connection. With it not declared, no privilege
@@ -191,23 +194,25 @@ class Plan:
         logger.debug(
             "planning %d declared role(s) against %d role(s) in the cluster, "
             "remove_undeclared=%s",
-            len(cluster.roles),
+            len(declaration.roles),
             len(state.roles),
             remove_undeclared,
         )
-        _require_roles_exist(cluster=cluster, state=state)
+        _require_roles_exist(declaration=declaration, state=state)
 
-        drop_roles = plan_role_drops(cluster=cluster, state=state)
-        lock_out_roles = plan_role_lock_outs(cluster=cluster, state=state)
-        remove_memberships = plan_membership_removals(cluster=cluster, state=state)
+        drop_roles = plan_role_drops(declaration=declaration, state=state)
+        lock_out_roles = plan_role_lock_outs(declaration=declaration, state=state)
+        remove_memberships = plan_membership_removals(
+            declaration=declaration, state=state
+        )
         create_schemas: list[CreateSchema] = []
         grants: list[GrantPrivileges] = []
         revokes: list[RevokePrivileges] = []
-        for catalog in cluster.catalogs:
+        for catalog in declaration.catalogs:
             in_catalog = plan_catalog(
                 catalog=catalog,
                 state=state,
-                create_schemas=cluster.config.create_schemas,
+                create_schemas=declaration.config.create_schemas,
             )
             for change in in_catalog:
                 if isinstance(change, CreateSchema):
@@ -217,7 +222,7 @@ class Plan:
                 else:
                     revokes.append(change)
         warnings = _skipped(
-            cluster=cluster, state=state, remove_undeclared=remove_undeclared
+            declaration=declaration, state=state, remove_undeclared=remove_undeclared
         )
         if not remove_undeclared:
             # Nothing is taken away: each removal becomes a warning that says what was
@@ -233,7 +238,7 @@ class Plan:
             remove_memberships, revokes, drop_roles, lock_out_roles = [], [], [], []
         orphaned_roles = [
             OrphanedRole(name=name, owned_objects=state.owned_objects[name])
-            for name in undroppable_roles(cluster=cluster, state=state)
+            for name in undroppable_roles(declaration=declaration, state=state)
             if name in state.owned_objects
         ]
         for orphaned in orphaned_roles:
@@ -250,12 +255,20 @@ class Plan:
             host=state.host,
             port=state.port,
             catalog=state.catalog,
-            create_roles=tuple(plan_role_creations(cluster=cluster, state=state)),
-            alter_roles=tuple(plan_role_alterations(cluster=cluster, state=state)),
-            comment_on_roles=tuple(plan_role_comments(cluster=cluster, state=state)),
-            set_role_settings=tuple(plan_role_settings(cluster=cluster, state=state)),
+            create_roles=tuple(
+                plan_role_creations(declaration=declaration, state=state)
+            ),
+            alter_roles=tuple(
+                plan_role_alterations(declaration=declaration, state=state)
+            ),
+            comment_on_roles=tuple(
+                plan_role_comments(declaration=declaration, state=state)
+            ),
+            set_role_settings=tuple(
+                plan_role_settings(declaration=declaration, state=state)
+            ),
             add_memberships=tuple(
-                plan_membership_additions(cluster=cluster, state=state)
+                plan_membership_additions(declaration=declaration, state=state)
             ),
             create_schemas=tuple(create_schemas),
             grants=tuple(grants),
@@ -392,14 +405,14 @@ def _found(removal: RemoveMembership | RevokePrivileges | DropRole) -> str:
 
 
 def _skipped(
-    cluster: Cluster, state: ClusterState, remove_undeclared: bool
+    declaration: ClusterDeclaration, state: ClusterState, remove_undeclared: bool
 ) -> list[PlanWarning]:
     """A warning for each thing the planning functions leave out: an undeclared role
     that cannot be dropped for what it holds in another catalog, the grants of a catalog other than the connected one,
     and the grants of a schema that does not exist yet and is not created."""
     outcome = "locked" if remove_undeclared else "not dropped"
     warnings: list[PlanWarning] = []
-    for name in undroppable_roles(cluster=cluster, state=state):
+    for name in undroppable_roles(declaration=declaration, state=state):
         # One that owns objects is not a warning: it is in the plan's orphaned_roles.
         if name not in state.owned_objects:
             warnings.append(
@@ -407,7 +420,7 @@ def _skipped(
                     message=f"role {name} holds privileges in another catalog, {outcome}"
                 )
             )
-    for catalog in cluster.catalogs:
+    for catalog in declaration.catalogs:
         if catalog.name != state.catalog:
             if catalog.grants or catalog.schemas:
                 warnings.append(
@@ -418,7 +431,7 @@ def _skipped(
                     )
                 )
             continue
-        if cluster.config.create_schemas:
+        if declaration.config.create_schemas:
             continue
         for schema in catalog.schemas:
             if schema.name not in state.schemas:
@@ -432,23 +445,27 @@ def _skipped(
     return warnings
 
 
-def _require_roles_exist(cluster: Cluster, state: ClusterState) -> None:
+def _require_roles_exist(declaration: ClusterDeclaration, state: ClusterState) -> None:
     """Raises with every missing role at once, not only the first."""
-    known = {role.name for role in cluster.roles} | set(state.roles) | state.other_roles
+    known = (
+        {role.name for role in declaration.roles} | set(state.roles) | state.other_roles
+    )
     errors: list[str] = []
-    for role in cluster.roles:
+    for role in declaration.roles:
         for parent in role.member_of:
             if parent not in known:
                 errors.append(
                     f"{role.name} is a member of {parent}, which is neither "
                     "declared nor in the cluster"
                 )
-    for catalog in cluster.catalogs:
+    for catalog in declaration.catalogs:
         # Only the schemas that are planned: see plan_catalog.
         if catalog.name != state.catalog:
             continue
         for schema in catalog.schemas:
-            is_planned = schema.name in state.schemas or cluster.config.create_schemas
+            is_planned = (
+                schema.name in state.schemas or declaration.config.create_schemas
+            )
             if not is_planned:
                 continue
             for creator in table_creators(declared=schema, state=state):

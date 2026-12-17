@@ -112,7 +112,7 @@ class Role:
     # CREATEDB / NOCREATEDB: may create catalogs.
     create_catalog: bool = field(default=False, metadata=column(name="rolcreatedb"))
     # LOGIN / NOLOGIN: may connect. Without it the role only serves as a group.
-    # In a Cluster, the name of a role that can log in must say whether it is a human
+    # In a ClusterDeclaration, the name of a role that can log in must say whether it is a human
     # or a service account; see role_names.RoleNames.
     login: bool = field(default=False, metadata=column(name="rolcanlogin"))
     # REPLICATION / NOREPLICATION: may start streaming replication.
@@ -140,7 +140,7 @@ class Role:
     )
     # IN ROLE in CREATE ROLE, or GRANT role TO this role afterwards; stored in
     # pg_auth_members. The role gets everything these roles have. A role read from
-    # the cluster can be a member of any role, such as pg_monitor; a Cluster only
+    # the cluster can be a member of any role, such as pg_monitor; a ClusterDeclaration only
     # accepts declared roles whose parents pass require_role_name.
     member_of: tuple[RoleName, ...] = ()
     # No PostgreSQL equivalent: when a membership in member_of ends. A role that is not
@@ -154,7 +154,7 @@ class Role:
             unlimited=self.unlimited_connections, limit=self.connection_limit
         )
         # Only that they are RoleNames: a role read from the cluster can have any
-        # name. A Cluster checks the names of declared roles with require_role_name.
+        # name. A ClusterDeclaration checks the names of declared roles with require_role_name.
         for name in (self.name, *self.member_of):
             if not isinstance(name, RoleName):
                 raise TypeError(f"role name {name!r} must be a RoleName, not a str")

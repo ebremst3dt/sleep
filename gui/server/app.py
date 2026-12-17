@@ -88,7 +88,7 @@ from gui.server.snapshots import Snapshot, SnapshotSettings, SnapshotTables
 from postgres.role import Role, RoleName
 from role_names import RoleNames
 from schema_roles import without_end
-from store.declaration import PlatformName, StoredCluster
+from store.declaration import PlatformName, ClusterSettings
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -353,7 +353,7 @@ def get_me(user: LoggedIn) -> User:
 class ShownCluster:
     """A cluster and how its roles are named."""
 
-    cluster: StoredCluster
+    cluster: ClusterSettings
     # What every rolname in it starts with, such as slp_local_dev_. The app hides it.
     role_prefix: str
 

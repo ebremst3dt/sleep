@@ -678,6 +678,23 @@ export interface components {
             deleted: string[];
         };
         /**
+         * ClusterSettings
+         * @description No PostgreSQL equivalent: where a cluster is reached, and how the app treats it.
+         *     What should be in it is a postgres.cluster.ClusterDeclaration.
+         */
+        ClusterSettings: {
+            /** Name */
+            name: string;
+            /** Host */
+            host: string;
+            /** Port */
+            port: number;
+            /** Apply Changes */
+            apply_changes: boolean;
+            /** Pulse Minutes */
+            pulse_minutes: number | null;
+        };
+        /**
          * Decision
          * @description What an admin or a granter decides about some of the changes of a request, or all
          *     of them.
@@ -945,7 +962,7 @@ export interface components {
          * @description A cluster and how its roles are named.
          */
         ShownCluster: {
-            cluster: components["schemas"]["StoredCluster"];
+            cluster: components["schemas"]["ClusterSettings"];
             /** Role Prefix */
             role_prefix: string;
         };
@@ -1015,23 +1032,6 @@ export interface components {
             /** Snapshots */
             snapshots: components["schemas"]["Snapshot"][];
             settings: components["schemas"]["SnapshotSettings"];
-        };
-        /**
-         * StoredCluster
-         * @description No PostgreSQL equivalent: a cluster the store has a declaration for, and where
-         *     it is reached.
-         */
-        StoredCluster: {
-            /** Name */
-            name: string;
-            /** Host */
-            host: string;
-            /** Port */
-            port: number;
-            /** Apply Changes */
-            apply_changes: boolean;
-            /** Pulse Minutes */
-            pulse_minutes: number | null;
         };
         /**
          * User

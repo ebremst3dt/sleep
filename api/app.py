@@ -3,7 +3,7 @@
 Both connections take what they are not given here from the libpq environment
 variables, such as PGUSER and PGPASSWORD. The one to the store also takes its
 host, port and catalog from them. The one to a managed cluster goes to the host
-and port that are stored for it, or uses its DSN: see store.cluster_file.
+and port that are stored for it, or uses its URI: see store.clusters_file.
 """
 
 from __future__ import annotations
@@ -15,26 +15,21 @@ from fastapi import FastAPI, HTTPException
 import psycopg
 from config import Config
 from logs import setup_logging
+from postgres.cluster import Cluster
 from postgres.role import Role, RoleName
 from reconciling.apply import apply_plan, failure_message
 from reconciling.planning.plan import Plan
 from reconciling.planning.summary import DryRun, PlanSummary
 from reconciling.reading.read import read_cluster_state
-from reconciling.reconcile import reconcile_cluster, reconcile_platform
-from store.cluster_file import connect_to_cluster
-from store.declaration import (
-    Platform,
-    StoredCluster,
-    delete_role,
-    load_existing_cluster,
-    load_roles,
-    save_roles,
-    set_apply_changes,
-    set_pulse_minutes,
-    stored_clusters,
-    stored_platform,
+from reconciling.reconcile import (
+    reconcile_cluster,
+    reconcile_platform,
+    record_unreachable_cluster,
 )
-from store.runs import Pulse, Run, pulses, runs
+from store.clusters_file import managed_cluster, managed_clusters
+from store.declaration import Platform, ClusterSettings
+from store.runs import Pulse, Run
+from store.store import Store
 
 logger = logging.getLogger(__name__)
 
@@ -43,11 +38,16 @@ logger = logging.getLogger(__name__)
 _SECONDS_BETWEEN_CHECKS = 60
 
 
+def _pulse_due_clusters() -> None:
+    # The config is made each time, because the platform's name can change.
+    with Store.connect(config=Config()) as store:
+        reconcile_platform(store=store, clusters=managed_clusters(store=store))
+
+
 async def _pulse_forever() -> None:
     while True:
         try:
-            # The config is made each time, because the platform's name can change.
-            await asyncio.to_thread(reconcile_platform, Config())
+            await asyncio.to_thread(_pulse_due_clusters)
         except Exception:
             # Such as a store that cannot be reached: try again at the next check.
             logger.exception("pulsing the clusters that were due failed")
@@ -67,45 +67,42 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None]:
 app = FastAPI(title="rolekeeper", lifespan=_lifespan)
 
 
-def _stored_cluster(
-    store_connection: psycopg.Connection, config: Config, name: str
-) -> StoredCluster:
-    for stored in stored_clusters(store_connection=store_connection, config=config):
-        if stored.name == name:
-            return stored
+def _cluster_settings(store: Store, name: str) -> ClusterSettings:
+    for settings in store.all_settings():
+        if settings.name == name:
+            return settings
     raise HTTPException(
-        404, f"platform {config.platform_name!r} has no cluster named {name!r}"
+        404, f"platform {store.config.platform_name!r} has no cluster named {name!r}"
     )
 
 
-def _connect(config: Config, stored: StoredCluster, catalog: str) -> psycopg.Connection:
+def _managed_cluster(store: Store, name: str) -> Cluster:
+    _cluster_settings(store=store, name=name)
     try:
-        return connect_to_cluster(config=config, stored=stored, catalog=catalog)
+        return managed_cluster(store=store, name=name)
     except (OSError, LookupError, ValueError) as error:
         raise HTTPException(409, str(error)) from error
 
 
 @app.get("/platform")
 def get_platform() -> Platform:
-    with psycopg.connect() as store_connection:
-        return stored_platform(store_connection=store_connection, config=Config())
+    with Store.connect(config=Config()) as store:
+        return store.platform()
 
 
 @app.get("/clusters")
-def list_clusters() -> list[StoredCluster]:
-    with psycopg.connect() as store_connection:
-        return stored_clusters(store_connection=store_connection, config=Config())
+def list_clusters() -> list[ClusterSettings]:
+    with Store.connect(config=Config()) as store:
+        return store.all_settings()
 
 
 @app.put("/clusters/{cluster_name}/apply-changes")
-def put_apply_changes(cluster_name: str, apply: bool) -> StoredCluster:
+def put_apply_changes(cluster_name: str, apply: bool) -> ClusterSettings:
     """Whether a pulse applies the plan it makes for the cluster, or only records
     it. A cluster starts with it off."""
     config = Config()
-    with psycopg.connect() as store_connection:
-        if not set_apply_changes(
-            store_connection=store_connection,
-            config=config,
+    with Store.connect(config=config) as store:
+        if not store.set_apply_changes(
             cluster=cluster_name,
             apply=apply,
         ):
@@ -114,21 +111,19 @@ def put_apply_changes(cluster_name: str, apply: bool) -> StoredCluster:
                 f"platform {config.platform_name!r} has no cluster named "
                 f"{cluster_name!r}",
             )
-        return _stored_cluster(
-            store_connection=store_connection, config=config, name=cluster_name
-        )
+        return _cluster_settings(store=store, name=cluster_name)
 
 
 @app.put("/clusters/{cluster_name}/pulse-interval")
-def put_pulse_interval(cluster_name: str, minutes: int | None = None) -> StoredCluster:
+def put_pulse_interval(
+    cluster_name: str, minutes: int | None = None
+) -> ClusterSettings:
     """How many minutes pass between two pulses of the cluster: from 5 to 1440.
     Without minutes the timer is turned off for it."""
     config = Config()
-    with psycopg.connect() as store_connection:
+    with Store.connect(config=config) as store:
         try:
-            found = set_pulse_minutes(
-                store_connection=store_connection,
-                config=config,
+            found = store.set_pulse_minutes(
                 cluster=cluster_name,
                 minutes=minutes,
             )
@@ -140,9 +135,7 @@ def put_pulse_interval(cluster_name: str, minutes: int | None = None) -> StoredC
                 f"platform {config.platform_name!r} has no cluster named "
                 f"{cluster_name!r}",
             )
-        return _stored_cluster(
-            store_connection=store_connection, config=config, name=cluster_name
-        )
+        return _cluster_settings(store=store, name=cluster_name)
 
 
 @app.get(
@@ -153,15 +146,9 @@ def list_roles(cluster_name: str) -> list[Role]:
     """The roles that are declared for the cluster, by name. Without their password
     hashes."""
     config = Config()
-    with psycopg.connect() as store_connection:
-        _stored_cluster(
-            store_connection=store_connection, config=config, name=cluster_name
-        )
-        return list(
-            load_roles(
-                store_connection=store_connection, config=config, cluster=cluster_name
-            )
-        )
+    with Store.connect(config=config) as store:
+        _cluster_settings(store=store, name=cluster_name)
+        return list(store.roles(cluster=cluster_name))
 
 
 @app.put(
@@ -192,11 +179,9 @@ def put_roles(cluster_name: str, roles: list[Role]) -> list[Role]:
 def _save_roles(cluster_name: str, roles: list[Role]) -> None:
     if any(role.hashed_password is not None for role in roles):
         raise HTTPException(422, "hashed_password cannot be set here")
-    with psycopg.connect() as store_connection:
+    with Store.connect(config=Config()) as store:
         try:
-            save_roles(
-                store_connection=store_connection,
-                config=Config(),
+            store.save_roles(
                 cluster=cluster_name,
                 roles=roles,
             )
@@ -210,11 +195,9 @@ def _save_roles(cluster_name: str, roles: list[Role]) -> None:
 def remove_role(cluster_name: str, role_name: str) -> None:
     """Takes the role out of the declaration, with its memberships and grants. The
     cluster's own role is dropped at its next reconcile."""
-    with psycopg.connect() as store_connection:
+    with Store.connect(config=Config()) as store:
         try:
-            delete_role(
-                store_connection=store_connection,
-                config=Config(),
+            store.delete_role(
                 cluster=cluster_name,
                 name=RoleName(role_name),
             )
@@ -228,37 +211,27 @@ def remove_role(cluster_name: str, role_name: str) -> None:
 def pulse_now(cluster_name: str) -> list[Run]:
     """Runs one pulse of the cluster now, whatever its timer says, and returns its
     runs."""
-    config = Config()
-    with psycopg.connect() as store_connection:
-        stored = _stored_cluster(
-            store_connection=store_connection, config=config, name=cluster_name
-        )
-        pulse = reconcile_cluster(
-            store_connection=store_connection, config=config, stored=stored
-        )
-        return runs(
-            store_connection=store_connection, config=config, limit=1000, pulse=pulse.id
-        )
+    with Store.connect(config=Config()) as store:
+        _cluster_settings(store=store, name=cluster_name)
+        try:
+            cluster = managed_cluster(store=store, name=cluster_name)
+        except (OSError, LookupError, ValueError) as error:
+            pulse = record_unreachable_cluster(
+                store=store, cluster=cluster_name, error=error
+            )
+        else:
+            pulse = reconcile_cluster(store=store, cluster=cluster)
+        return store.runs(limit=1000, pulse=pulse.id)
 
 
 @app.get("/clusters/{cluster_name}/catalogs/{catalog}/plan")
 def plan_catalog(cluster_name: str, catalog: str) -> PlanSummary:
     """What the next reconcile of that catalog would do. Changes nothing: the
     cluster is only read."""
-    config = Config()
-    with psycopg.connect() as store_connection:
-        address = _stored_cluster(
-            store_connection=store_connection, config=config, name=cluster_name
-        )
-        with _connect(
-            config=config, stored=address, catalog=catalog
-        ) as cluster_connection:
-            plan = _plan(
-                store_connection=store_connection,
-                config=config,
-                cluster_name=cluster_name,
-                cluster_connection=cluster_connection,
-            )
+    with Store.connect(config=Config()) as store:
+        cluster = _managed_cluster(store=store, name=cluster_name)
+        with cluster.connect(catalog=catalog) as connection:
+            plan = _plan(store=store, cluster=cluster, connection=connection)
     return PlanSummary.of(plan=plan)
 
 
@@ -267,22 +240,12 @@ def dry_run_catalog(cluster_name: str, catalog: str) -> DryRun:
     """Makes the plan for that catalog, runs its changes and rolls them back, which
     proves that they work in this cluster without changing it. While it runs it
     holds the same locks as a real apply. It is not recorded as a run."""
-    config = Config()
-    with psycopg.connect() as store_connection:
-        address = _stored_cluster(
-            store_connection=store_connection, config=config, name=cluster_name
-        )
-        with _connect(
-            config=config, stored=address, catalog=catalog
-        ) as cluster_connection:
-            plan = _plan(
-                store_connection=store_connection,
-                config=config,
-                cluster_name=cluster_name,
-                cluster_connection=cluster_connection,
-            )
+    with Store.connect(config=Config()) as store:
+        cluster = _managed_cluster(store=store, name=cluster_name)
+        with cluster.connect(catalog=catalog) as connection:
+            plan = _plan(store=store, cluster=cluster, connection=connection)
             try:
-                apply_plan(plan=plan, connection=cluster_connection, dry_run=True)
+                apply_plan(plan=plan, connection=connection, dry_run=True)
             except psycopg.Error as error:
                 return DryRun(
                     plan=PlanSummary.of(plan=plan), error=failure_message(error=error)
@@ -290,23 +253,11 @@ def dry_run_catalog(cluster_name: str, catalog: str) -> DryRun:
     return DryRun(plan=PlanSummary.of(plan=plan), error=None)
 
 
-def _plan(
-    store_connection: psycopg.Connection,
-    config: Config,
-    cluster_name: str,
-    cluster_connection: psycopg.Connection,
-) -> Plan:
+def _plan(store: Store, cluster: Cluster, connection: psycopg.Connection) -> Plan:
     try:
-        cluster = load_existing_cluster(
-            store_connection=store_connection,
-            name=cluster_name,
-            config=config,
-            cluster_connection=cluster_connection,
-        )
-        state = read_cluster_state(
-            names=cluster.role_names, connection=cluster_connection
-        )
-        return Plan.make(cluster=cluster, state=state)
+        declaration = store.declaration(cluster=cluster)
+        state = read_cluster_state(names=declaration.role_names, connection=connection)
+        return Plan.make(declaration=declaration, state=state)
     except (TypeError, ValueError) as error:
         # What is stored breaks a rule, or the plan could not work.
         raise HTTPException(409, str(error)) from error
@@ -315,10 +266,8 @@ def _plan(
 @app.get("/pulses")
 def list_pulses(cluster: str | None = None, limit: int = 50) -> list[Pulse]:
     """The latest first. Only those of one cluster, when given."""
-    with psycopg.connect() as store_connection:
-        return pulses(
-            store_connection=store_connection,
-            config=Config(),
+    with Store.connect(config=Config()) as store:
+        return store.pulses(
             limit=limit,
             cluster=cluster,
         )
@@ -329,10 +278,8 @@ def list_runs(
     cluster: str | None = None, pulse: int | None = None, limit: int = 50
 ) -> list[Run]:
     """The latest first. Only those of one cluster, or of one pulse, when given."""
-    with psycopg.connect() as store_connection:
-        return runs(
-            store_connection=store_connection,
-            config=Config(),
+    with Store.connect(config=Config()) as store:
+        return store.runs(
             limit=limit,
             cluster=cluster,
             pulse=pulse,

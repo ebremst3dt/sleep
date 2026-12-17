@@ -36,7 +36,7 @@ from psycopg import sql
 from config import Config
 from logs import Colour, coloured, setup_logging, timestamp
 from postgres.catalog import Catalog, CatalogGrant, CatalogPrivilege
-from postgres.cluster import Cluster
+from postgres.cluster import ClusterDeclaration
 from postgres.grants import TableGrant, TablePrivilege
 from postgres.password import hash_password
 from postgres.role import Role, RoleName
@@ -88,11 +88,10 @@ def ending(role: Role) -> Role:
     return replace(role, member_until={parent: ENDS for parent in role.member_of})
 
 
-def example_cluster(connection: psycopg.Connection) -> Cluster:
-    return Cluster(
+def example_declaration(connection: psycopg.Connection) -> ClusterDeclaration:
+    return ClusterDeclaration(
         name=CLUSTER,
         config=CONFIG,
-        connection=connection,
         roles=(
             *(
                 role
@@ -164,7 +163,7 @@ def example_cluster(connection: psycopg.Connection) -> Cluster:
     )
 
 
-def drifted_state(cluster: Cluster) -> ClusterState:
+def drifted_state(declaration: ClusterDeclaration) -> ClusterState:
     """A made-up state, as if it had been read: the cluster as it is declared, and
     then changed by hand in a few places. Nothing is read from a real cluster."""
     alice, bob = NAMES.human(name="alice"), NAMES.human(name="bob")
@@ -172,7 +171,7 @@ def drifted_state(cluster: Cluster) -> ClusterState:
     # A role that was read never has a password or end dates, and bob does not exist yet.
     roles = {
         role.name: replace(role, hashed_password=None, member_until={})
-        for role in cluster.roles
+        for role in declaration.roles
         if role.name != bob
     }
     # alice got a connection limit, write access to raw, and lost senior_analyst.
@@ -193,7 +192,7 @@ def drifted_state(cluster: Cluster) -> ClusterState:
     # not exist yet.
     declared = {
         schema.name: schema
-        for catalog in cluster.catalogs
+        for catalog in declaration.catalogs
         for schema in catalog.schemas
     }
     raw, marts = declared["raw"], declared["marts"]
@@ -216,7 +215,7 @@ def drifted_state(cluster: Cluster) -> ClusterState:
         catalog=CATALOG,
         # The leftover role may connect, which nothing declares.
         catalog_grants=(
-            *cluster.catalogs[0].grants,
+            *declaration.catalogs[0].grants,
             CatalogGrant(
                 privileges=frozenset({CatalogPrivilege.CONNECT}), grantee=leftover
             ),
@@ -264,11 +263,11 @@ LEFTOVER_GRANT = CatalogGrant(
 )
 
 
-def drift_roles(cluster: Cluster) -> list[Role]:
+def drift_roles(declaration: ClusterDeclaration) -> list[Role]:
     """The roles drift creates, in the order to create them: the two raw roles as
     they are declared, a role nothing declares, and alice with a connection limit
     and write access to raw, neither of which is declared."""
-    by_name = {role.name: role for role in cluster.roles}
+    by_name = {role.name: role for role in declaration.roles}
     alice = replace(
         by_name[NAMES.human(name="alice")],
         unlimited_connections=False,
@@ -291,11 +290,11 @@ def role_exists(connection: psycopg.Connection, name: RoleName) -> bool:
     return found is not None
 
 
-def drift(cluster: Cluster, connection: psycopg.Connection) -> None:
+def drift(declaration: ClusterDeclaration, connection: psycopg.Connection) -> None:
     """Safe to run again: a role that is already there is left as it is, and then
     nothing is printed for it."""
     statements: list[sql.Composed] = []
-    for role in drift_roles(cluster=cluster):
+    for role in drift_roles(declaration=declaration):
         if role_exists(connection=connection, name=role.name):
             continue
         statements += role.create_statements()
@@ -306,9 +305,9 @@ def drift(cluster: Cluster, connection: psycopg.Connection) -> None:
         connection.execute(statement)
 
 
-def clean(cluster: Cluster, connection: psycopg.Connection) -> None:
+def clean(declaration: ClusterDeclaration, connection: psycopg.Connection) -> None:
     """Takes away what drift created, as far as it is still there."""
-    for role in reversed(drift_roles(cluster=cluster)):
+    for role in reversed(drift_roles(declaration=declaration)):
         if not role_exists(connection=connection, name=role.name):
             continue
         statements = list(DropRole(name=role.name).statements)
@@ -325,11 +324,11 @@ def show(text: str = "") -> None:
         print(f"{timestamp(moment=datetime.now(), colour=sys.stdout.isatty())} {row}")
 
 
-def print_access(cluster: Cluster, role: RoleName) -> None:
-    show(text=access_tree(cluster=cluster, role=role))
+def print_access(declaration: ClusterDeclaration, role: RoleName) -> None:
+    show(text=access_tree(declaration=declaration, role=role))
     show()
     show(text="Ends up with:")
-    roles = cluster.effective_roles(role=role)
+    roles = declaration.effective_roles(role=role)
     if CREATE in roles:
         show(text=f"    {CATALOG}: create schemas, and own what it creates")
     for schema in SCHEMAS:
@@ -341,10 +340,10 @@ def print_access(cluster: Cluster, role: RoleName) -> None:
     show()
 
 
-def print_access_trees(cluster: Cluster) -> None:
-    for role in cluster.roles:
+def print_access_trees(declaration: ClusterDeclaration) -> None:
+    for role in declaration.roles:
         if role.login:
-            show(text=access_tree(cluster=cluster, role=role.name))
+            show(text=access_tree(declaration=declaration, role=role.name))
             show()
 
 
@@ -363,14 +362,14 @@ def describe(role: Role) -> str:
     return f"role {role.name}: {', '.join(details)}"
 
 
-def print_statements(cluster: Cluster) -> None:
+def print_statements(declaration: ClusterDeclaration) -> None:
     """In the same sections as a plan: the cluster's roles, under the cluster each
     catalog, and under that each schema. A role is described; a grant is the statement itself."""
     colour = sys.stdout.isatty()
     show(text=coloured(text="Cluster", colour=Colour.BLUE) if colour else "Cluster")
-    for role in cluster.roles_in_creation_order():
+    for role in declaration.roles_in_creation_order():
         show(text=f"  {describe(role=role)}")
-    for catalog in cluster.catalogs:
+    for catalog in declaration.catalogs:
         show()
         heading = f"  Catalog {catalog.name}"
         show(
@@ -388,25 +387,27 @@ def print_statements(cluster: Cluster) -> None:
 if __name__ == "__main__":
     setup_logging(config=CONFIG)
     with psycopg.connect() as connection:
-        cluster = example_cluster(connection=connection)
+        declaration = example_declaration(connection=connection)
         if sys.argv[1:] == ["plan"]:
             state = read_cluster_state(names=NAMES, connection=connection)  # only reads
             show(
-                text=Plan.make(cluster=cluster, state=state).text(
+                text=Plan.make(declaration=declaration, state=state).text(
                     colour=sys.stdout.isatty()
                 )
             )
         elif sys.argv[1:] == ["tree"]:
-            print_access_trees(cluster=cluster)
+            print_access_trees(declaration=declaration)
         elif sys.argv[1:] == ["drift"]:
-            drift(cluster=cluster, connection=connection)
+            drift(declaration=declaration, connection=connection)
         elif sys.argv[1:] == ["clean"]:
-            clean(cluster=cluster, connection=connection)
+            clean(declaration=declaration, connection=connection)
         elif sys.argv[1:] == ["demo"]:
-            plan = Plan.make(cluster=cluster, state=drifted_state(cluster=cluster))
+            plan = Plan.make(
+                declaration=declaration, state=drifted_state(declaration=declaration)
+            )
             show(text=plan.text(colour=sys.stdout.isatty()))
         elif sys.argv[1:]:
             for name in sys.argv[1:]:
-                print_access(cluster=cluster, role=RoleName(name))
+                print_access(declaration=declaration, role=RoleName(name))
         else:
-            print_statements(cluster=cluster)
+            print_statements(declaration=declaration)

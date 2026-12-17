@@ -1,6 +1,6 @@
 from __future__ import annotations
 import logging
-from postgres.cluster import Cluster
+from postgres.cluster import ClusterDeclaration
 from reconciling.change import AddMembership, RemoveMembership
 from reconciling.planning.roles import undroppable_roles
 from reconciling.state import ClusterState
@@ -9,11 +9,11 @@ logger = logging.getLogger(__name__)
 
 
 def plan_membership_additions(
-    cluster: Cluster, state: ClusterState
+    declaration: ClusterDeclaration, state: ClusterState
 ) -> list[AddMembership]:
     """Only for roles that exist: creating a role sets its memberships."""
     changes: list[AddMembership] = []
-    for role in cluster.roles_in_creation_order():
+    for role in declaration.roles_in_creation_order():
         existing_role = state.roles.get(role.name)
         if existing_role is None:
             continue
@@ -26,13 +26,13 @@ def plan_membership_additions(
 
 
 def plan_membership_removals(
-    cluster: Cluster, state: ClusterState
+    declaration: ClusterDeclaration, state: ClusterState
 ) -> list[RemoveMembership]:
     """The memberships that declared roles have and should not, and every membership
     of an undeclared role that cannot be dropped, which locks it out. Not those of
     an undeclared role that is dropped: DROP ROLE ends them."""
-    declared_roles = {role.name: role for role in cluster.roles}
-    undroppable = undroppable_roles(cluster=cluster, state=state)
+    declared_roles = {role.name: role for role in declaration.roles}
+    undroppable = undroppable_roles(declaration=declaration, state=state)
     changes: list[RemoveMembership] = []
     for member, existing_role in sorted(state.roles.items()):
         if member in declared_roles:

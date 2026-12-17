@@ -9,7 +9,8 @@ Erik asked for this on 2026-12-16, after the routes for roles had been given a
 `RoleEdit` and a `DeclaredRole` that each repeated every field of `Role`: "you dont
 need to extend like this. We already have the types".
 
-Each PostgreSQL object has one class: `Role`, `Schema`, `Catalog`, `Cluster` and the
+Each PostgreSQL object has one class: `Role`, `Schema`, `Catalog`, `Cluster` (how to reach
+it), `ClusterDeclaration` (what should be in it) and the
 grants, all in `postgres/`. The same `Role` is declared, read from the cluster, stored,
 planned with, and taken and returned by the API.
 
@@ -28,12 +29,12 @@ planned with, and taken and returned by the API.
 | A field must not be returned, such as a password hash | Leave it out at the route, with `response_model_exclude`. |
 | A field may not be set by the caller | Refuse the request at the route when it is set. |
 | A changed copy | `dataclasses.replace`. |
-| Saving or loading the object | A function in `store/declaration.py` that takes or returns the class. |
+| Saving or loading the object | A method of `Store` in `store/store.py` that takes or returns the class. |
 
 ## When a new class is right
 
 When it is a concept that no existing class describes, such as `Plan`, `Run` or
-`StoredCluster`. Search `postgres/`, `reconciling/` and `store/` first. If most of the new
+`ClusterSettings`. Search `postgres/`, `reconciling/` and `store/` first. If most of the new
 class's fields are already on an existing one, it is a copy and not a new concept.
 
 If an existing type really cannot do the job, say why and ask Erik before adding one.

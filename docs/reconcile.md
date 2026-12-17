@@ -4,15 +4,15 @@ Reconciling makes the cluster match what is declared. The code is in
 [reconciling/](../reconciling/).
 
 ```python
-state = read_cluster_state(names=cluster.role_names, connection=connection)
-plan = Plan.make(cluster=cluster, state=state)
+state = read_cluster_state(names=declaration.role_names, connection=connection)
+plan = Plan.make(declaration=declaration, state=state)
 print(plan)
 apply_plan(plan=plan, connection=connection)
 ```
 
 | Step | Needs a Postgres connection | What happens | Where |
 | --- | --- | --- | --- |
-| 1. Validate | No | The declaration is checked against itself as it is built. | `Role`, `Cluster`, `require_role_name` |
+| 1. Validate | No | The declaration is checked against itself as it is built. | `Role`, `ClusterDeclaration`, `require_role_name` |
 | 2. Read | Yes, read-only | Fetch the environment's roles, and the memberships and privileges they hold now. | `read_cluster_state` |
 | 3. Plan | No | Compare and list the changes needed. | `Plan.make` |
 | 4. Check | No | Refuse the plan if it cannot work. | `Plan.make` |

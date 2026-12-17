@@ -17,8 +17,9 @@ import urllib.request
 import psycopg
 from psycopg import sql
 from pydantic import TypeAdapter
+from postgres.cluster import Cluster
 from postgres.role import Role
-from store.declaration import create_tables, save_cluster
+from store.store import Store
 from tests.browser.cluster import (
     CATALOG,
     CONFIG,
@@ -26,7 +27,7 @@ from tests.browser.cluster import (
     PIPELINE,
     SCHEMAS,
     InCluster,
-    declared_cluster,
+    example_declaration,
 )
 
 ROOT = Path(__file__).parents[2]
@@ -156,11 +157,10 @@ def running_servers(
             "RK_PULSE_MINUTES": "0",
         }
         with _connect_when_ready(dsn=dsn) as connection:
-            create_tables(store_connection=connection, config=CONFIG)
-            save_cluster(
-                store_connection=connection,
-                cluster=declared_cluster(connection=connection, people=people),
-            )
+            store = Store(connection=connection, config=CONFIG)
+            store.create_tables()
+            store.track_clusters(clusters=[Cluster(name="local", uri=dsn)])
+            store.save_declaration(declaration=example_declaration(people=people))
         with psycopg.connect(dsn, autocommit=True) as connection:
             for catalog in (CATALOG, OTHER_CATALOG):
                 connection.execute(

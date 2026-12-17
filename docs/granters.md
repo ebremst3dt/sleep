@@ -8,7 +8,7 @@ In the [role diagram](roles.md), a dotted arrow is an entry in the cluster's
 but gets none of its access.
 
 ```python
-Cluster(
+ClusterDeclaration(
     ...,
     roles=(Role(name=NAMES.human(name="dana"), login=True), ...),
     membership_admins={
@@ -26,17 +26,17 @@ the application's own account runs the statement:
 
 ```python
 granter, alice = NAMES.human(name="dana"), NAMES.human(name="alice")
-cluster.grant_membership_statement(
+declaration.grant_membership_statement(
     granter=granter, member=alice, role=read(schema="finance")
 )
-cluster.revoke_membership_statement(
+declaration.revoke_membership_statement(
     granter=granter, member=alice, role=read(schema="finance")
 )
 ```
 
 Both refuse a granter that is not an admin of the role. Granting is also refused
 when the granter would get the access out of it: to itself, or to a role it is a
-member of. The cluster also rejects a role declared as both an admin and a member of
+member of. The declaration also rejects a role declared as both an admin and a member of
 the same role, directly or through other roles, and an admin that is not one of its
 declared roles.
 

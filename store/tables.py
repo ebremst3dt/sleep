@@ -1,5 +1,9 @@
 from __future__ import annotations
+from collections.abc import Sequence
+from dataclasses import dataclass
 from typing import LiteralString
+import psycopg
+from psycopg import sql
 
 # The app's own state: what is declared for each cluster it manages. {schema} is the
 # config's store_schema, and a doubled brace is a single one in the SQL.
@@ -57,7 +61,7 @@ CREATE TABLE IF NOT EXISTS {schema}.membership (
 -- Role.member_until. NULL = it has no end date. Added later than the table.
 ALTER TABLE {schema}.membership ADD COLUMN IF NOT EXISTS valid_until timestamptz;
 
--- Cluster.membership_admins: admin may decide who is a member of role.
+-- ClusterDeclaration.membership_admins: admin may decide who is a member of role.
 CREATE TABLE IF NOT EXISTS {schema}.membership_admin (
     cluster text NOT NULL,
     role text NOT NULL,
@@ -147,3 +151,19 @@ CREATE TABLE IF NOT EXISTS {schema}.run (
     CHECK ((outcome = 'failed') = (error IS NOT NULL))
 );
 """
+
+
+@dataclass(frozen=True)
+class StoreTables:
+    """No PostgreSQL equivalent: runs queries on the store's tables."""
+
+    connection: psycopg.Connection
+    schema: str  # the schema that the tables are in: the config's store_schema
+
+    def execute(
+        self, query: LiteralString, parameters: Sequence[object] | None = None
+    ) -> psycopg.Cursor:
+        """With {schema} in the query replaced by the schema of the tables."""
+        return self.connection.execute(
+            sql.SQL(query).format(schema=sql.Identifier(self.schema)), parameters
+        )

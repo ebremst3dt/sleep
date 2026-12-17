@@ -133,7 +133,7 @@ flowchart TD
     api["API routes"]
     store[("Store: the declaration, the pulses and the runs")]
     subgraph loop["Reconcile, once a minute"]
-        platform["reconcile_platform: every cluster of the platform that is due"]
+        platform["reconcile_platform: every cluster that is due"]
         cluster["reconcile_cluster: one pulse, each declared catalog"]
         catalog["reconcile_catalog: one run"]
         platform --> cluster --> catalog
@@ -155,7 +155,7 @@ The plan is not passed in anywhere. `reconcile_catalog` makes it from the
 declaration and the catalog's current state, each time.
 
 Only roles can be edited through the API so far. The rest of the declaration is
-written with `save_cluster`: see [store](store.md).
+written with `save_declaration`: see [store](store.md).
 
 ## Pulses and runs
 
@@ -207,5 +207,5 @@ A run comes back like this, with `plan` in the form shown above:
 Both connections take what is not given from the libpq environment variables, such
 as `PGUSER` and `PGPASSWORD`. The one to the store also takes its host, port and
 catalog from them (`PGHOST`, `PGPORT`, `PGDATABASE`). The one to a managed cluster
-goes to the host and port stored for it, or uses its DSN when there is a
+goes to the host and port stored for it, or uses its URI when there is a
 [clusters file](store.md#the-clusters-file).

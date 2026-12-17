@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 import psycopg
 from psycopg import sql
 from postgres.catalog import Catalog
-from postgres.cluster import Cluster
+from postgres.cluster import ClusterDeclaration
 from postgres.role import Role, RoleName
 from schema_roles import (
     catalog_create_grant,
@@ -53,19 +53,18 @@ def _role(short: str, parents: tuple[str, ...]) -> Role:
     )
 
 
-def declared_cluster(
-    connection: psycopg.Connection, people: Mapping[str, tuple[str, ...]]
-) -> Cluster:
+def example_declaration(
+    people: Mapping[str, tuple[str, ...]],
+) -> ClusterDeclaration:
     local = names(cluster="local")
     access = (
         role
         for schema in SCHEMAS
         for role in schema_roles(names=local, catalog=CATALOG, schema=schema)
     )
-    return Cluster(
+    return ClusterDeclaration(
         name="local",
         config=CONFIG,
-        connection=connection,
         roles=(
             *access,
             catalog_create_role(names=local, catalog=CATALOG),

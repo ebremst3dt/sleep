@@ -93,7 +93,7 @@ fills in `member_until`. Only a schema's write role is in its read role without 
 Role names are never plain strings: `Role` refuses anything that is not a
 `RoleName`. A declared name may only have lowercase letters, digits and underscores,
 starting with a letter and at most 63 bytes long. `RoleNames` checks that when it
-builds a name, and `Cluster`, `Catalog` and `Schema` check it for every name they are
+builds a name, and `ClusterDeclaration`, `Catalog` and `Schema` check it for every name they are
 given, with `require_role_name`.
 
 Every name is built from the same parts:
@@ -125,7 +125,7 @@ The names below are with the default settings, for the cluster `local`.
 | A schema's read or write role | `names.schema("warehouse", "finance", RoleType.READ)` | `slp_local_dev_warehouse_finance_read` |
 | A catalog's create role | `names.catalog_create("warehouse")` | `slp_local_dev_warehouse_create` |
 
-A `Cluster` refuses a role whose name does not start with its prefix, a role that can log in without one of the two slugs, and a group with
+A `ClusterDeclaration` refuses a role whose name does not start with its prefix, a role that can log in without one of the two slugs, and a group with
 one. So in `pg_roles` everything declared for this cluster starts with `slp_local_dev_`, and the
 next word says whether it is a person or a program.
 
@@ -151,9 +151,9 @@ them and their tables, and an owner needs no grant.
 
 ## Looking up one role
 
-`access_tree(cluster, role)` in [visualization/access.py](../visualization/access.py)
+`access_tree(declaration, role)` in [visualization/access.py](../visualization/access.py)
 draws the same thing from one role's point of view, and
-`Cluster.effective_roles(role)` gives every role it ends up being a member of.
+`ClusterDeclaration.effective_roles(role)` gives every role it ends up being a member of.
 `python3 example.py slp_local_dev_human_alice` prints the tree and what that means per schema:
 
 ```text

@@ -3,6 +3,7 @@ from dataclasses import dataclass, field
 from graphlib import CycleError, TopologicalSorter
 import psycopg
 from psycopg import sql
+from psycopg.conninfo import conninfo_to_dict, make_conninfo
 from config import Config
 from postgres.catalog import Catalog
 from postgres.role import Role, RoleName, effective_roles, require_role_name
@@ -13,17 +14,56 @@ from validation import LONGEST_CLUSTER, require_name_part, require_unique_names
 @dataclass(frozen=True)
 class Cluster:
     """What PostgreSQL also calls a cluster: one server instance with its roles and
-    catalogs.
+    catalogs. Here it is only how to reach it: what should be in it is a
+    ClusterDeclaration.
 
     This library does not create, start or manage clusters. It expects one that is
-    already running and reachable through the connection.
+    already running.
     """
 
     # No PostgreSQL equivalent: the app's own name for the cluster. Part of the name of
     # every role in it: see role_names.RoleNames.
     name: str
+    # The connection URI of libpq, such as postgresql://user:password@host:5432, or the
+    # same as host=... user=... . It can hold a password, so it is never shown.
+    uri: str = field(repr=False)
+
+    def __post_init__(self) -> None:
+        require_name_part(kind="cluster name", part=self.name, longest=LONGEST_CLUSTER)
+        try:
+            _ = self.host, self.port
+        except (psycopg.Error, KeyError, ValueError):
+            raise ValueError(
+                f"the URI of cluster {self.name!r} must be a connection string with "
+                "one host and one port"
+            ) from None
+
+    @classmethod
+    def at(cls, name: str, host: str, port: int) -> Cluster:
+        """The user and password then come from the libpq environment variables."""
+        return cls(name=name, uri=make_conninfo(host=host, port=port))
+
+    @property
+    def host(self) -> str:
+        return str(conninfo_to_dict(self.uri)["host"])
+
+    @property
+    def port(self) -> int:
+        return int(conninfo_to_dict(self.uri).get("port") or 5432)
+
+    def connect(self, catalog: str) -> psycopg.Connection:
+        """To this catalog, whatever the URI says. What the URI leaves out comes from
+        the libpq environment variables."""
+        return psycopg.connect(self.uri, dbname=catalog)
+
+
+@dataclass(frozen=True)
+class ClusterDeclaration:
+    """No PostgreSQL equivalent: what should be in a cluster. Building one checks every
+    rule, and needs no connection."""
+
+    name: str  # the Cluster's name
     config: Config
-    connection: psycopg.Connection
     roles: tuple[Role, ...] = ()  # pg_roles
     catalogs: tuple[Catalog, ...] = ()  # pg_database
     # No PostgreSQL equivalent. For a role, the roles it may decide the members of

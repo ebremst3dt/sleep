@@ -9,25 +9,34 @@ Keep the store in a catalog that the app does not manage, so that a mistake in a
 declaration can never reach it.
 
 ```python
-from store.declaration import create_tables, load_existing_cluster, save_cluster
+from postgres.cluster import Cluster
+from store.store import Store
 
-create_tables(store_connection=store_connection, config=config)  # once
-save_cluster(store_connection=store_connection, cluster=cluster)  # replace what is declared
-store_connection.commit()
-cluster = load_existing_cluster(
-    store_connection=store_connection,
-    name="local",
-    config=config,
-    cluster_connection=cluster_connection,
-)
+cluster = Cluster(name="local", uri="postgresql://rolekeeper:secret@localhost:5432")
+with Store.connect(config=config) as store:
+    store.create_tables()  # once
+    store.track_clusters(clusters=[cluster])
+    store.save_declaration(declaration=declaration)  # replace what is declared
+    store.commit()
+    store.settings(cluster=cluster)  # a ClusterSettings
+    store.declaration(cluster=cluster)  # a ClusterDeclaration
 ```
 
 `create_tables` can be run again. It adds what an older store is missing, such as the
 end date of a membership.
 
-`store_connection` is a connection to the catalog with the tables.
-`cluster_connection` is the one to the managed cluster. `load_existing_cluster` returns a `Cluster`, which a
-[plan](reconcile.md) is made from like any other.
+`Store.connect` connects to the catalog that the libpq environment variables name. It commits
+when the block ends and rolls back when the block raises. `store.commit()` commits earlier. For
+a connection that is open already, use `Store(connection=connection, config=config)`.
+
+| Class | What it is |
+| --- | --- |
+| `Cluster` | The name and URI of a cluster. It can connect. |
+| `ClusterSettings` | Where it is reached, its pulse timer, and whether its changes are applied. |
+| `ClusterDeclaration` | What should be in it: roles, catalogs and grants. A [plan](reconcile.md) is made from it. |
+
+A cluster must be tracked before its declaration can be saved. `save_declaration` refuses a
+declaration that was made with another config than the store's.
 
 | Table | What a row is |
 | --- | --- |
@@ -42,32 +51,33 @@ end date of a membership.
 | `pulse` | One time the [API](api.md) reconciled a cluster. |
 | `run` | One reconcile of one catalog within a pulse: its outcome, its error if it failed, and its plan. |
 
-A cluster that is saved for the first time becomes part of the platform that the
-[config](../README.md#configuration) names as `platform_name`. Every function only
+A cluster that is tracked for the first time becomes part of the platform that the
+[config](../README.md#configuration) names as `platform_name`. A `Store` only
 sees the clusters of that platform, so several platforms can share one store. A
 cluster name is still unique in the whole store.
 
 ### The clusters file
 
 `clusters_file` in the [config](../README.md#configuration) names a file that lists the
-clusters, one per line, as its name and its DSN:
+clusters, one per line, as its name and its URI:
 
 ```text
-# name = DSN
+# name = URI
 main = postgresql://rolekeeper:secret@db.example.com:5432
 reports = host=reports.example.com user=rolekeeper password=secret
 ```
 
 The name can only have lowercase letters and digits, at most 16, because it is part of the
-[name of every role](roles.md#names) in the cluster. The DSN must say the host. A catalog in
+[name of every role](roles.md#names) in the cluster. The URI must say the host. A catalog in
 it is not used: each declared catalog is connected to in turn.
 
-The [API](api.md) reads the file once a minute. A cluster that is new in it is added to the
-store with nothing declared, so roles can be added to it, and with applying off. A
-cluster that is taken out of the file is no longer connected to, but it stays in the store
-with what is declared for it, and in the GUI.
+`managed_clusters` in [store/clusters_file.py](../store/clusters_file.py) reads the file. The
+[API](api.md) calls it once a minute. A cluster that is new in the file is added to the store with
+nothing declared, so roles can be added to it, and with applying off. A cluster that is taken out
+of the file is no longer connected to, but it stays in the store with what is declared for it, and
+in the GUI.
 
-Only the name, host and port are stored, never the DSN.
+Only the name, host and port are stored, never the URI.
 
 ### Renaming a platform
 
@@ -99,13 +109,13 @@ roles with another prefix alone. Removing them is up to you.
 Deleting a row deletes what depends on it: a role takes its memberships and grants
 with it, and a cluster everything.
 
-What the tables do not check, `load_existing_cluster` does: it builds the `Cluster`, which
+What the tables do not check, `Store.declaration` does: it builds the `ClusterDeclaration`, which
 raises for a declaration that breaks a rule, such as a role name that does not
 follow the naming rule.
 
 Not stored:
 
-- The settings of the [config](../README.md#configuration): `load_existing_cluster` takes
-  them from its caller.
+- The settings of the [config](../README.md#configuration): a loaded
+  declaration gets the config of the `Store`.
 - Of a catalog, anything but its name, grants and schemas.
 - The order of roles, memberships and table creators: they come back by name.

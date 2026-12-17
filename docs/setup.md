@@ -18,7 +18,7 @@ read without a restart.
 
 | File | Variable | Program | Required |
 | --- | --- | --- | --- |
-| [Clusters](#clusters) | `RK_CLUSTERS_FILE` | API | To manage clusters by name and DSN |
+| [Clusters](#clusters) | `RK_CLUSTERS_FILE` | API | To manage clusters by name and URI |
 | [Admins](#admins) | `POME_ADMINS_FILE` | GUI | Yes, with Keycloak |
 | [Platform name](#platform-name-and-short-name) | `RK_PLATFORM_NAME_FILE` | API | No |
 | [Platform short name](#platform-name-and-short-name) | `RK_PLATFORM_SHORT_NAME_FILE` | API and GUI, the same | No |
@@ -28,7 +28,7 @@ read without a restart.
 
 ### Clusters
 
-One cluster per line: its name, an equals sign and its DSN. Either form of DSN works.
+One cluster per line: its name, an equals sign and its URI. Either form of URI works.
 
 ```text
 # A line that starts with # is a comment.
@@ -38,9 +38,9 @@ reports = host=reports.example.com port=5432 user=rolekeeper password=secret
 
 - **Name**: at most 16 lowercase letters and digits, starting with a letter. It becomes part of every
   role name in the cluster, so choose one to keep.
-- **DSN**: must have one host. Without a port it is 5432. In the first form, special characters
+- **URI**: must have one host. Without a port it is 5432. In the first form, special characters
   in the password are percent-encoded: `@` is `%40`, `/` is `%2F`, `#` is `%23`, `%` is `%25`.
-- A `#` after a DSN is not a comment.
+- A `#` after a URI is not a comment.
 
 A new line is picked up within a minute, and its cluster starts with
 [applying off](#4-turn-on-applying). If any line is wrong, no cluster is reconciled until it is
@@ -88,7 +88,7 @@ while it runs, it keeps to what the file said at the start, and the log says so.
 ### Passwords
 
 libpq's [password file](https://www.postgresql.org/docs/18/libpq-pgpass.html), for the
-connections below that do not get their password from a DSN. One connection per line:
+connections below that do not get their password from a URI. One connection per line:
 
 ```text
 host:port:catalog:user:password
@@ -107,7 +107,7 @@ program from starting. A variable that is empty counts as not set, here and for 
 | --- | --- | --- |
 | `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER` | libpq's | Where the API's own tables are. Use a catalog that the app does not manage. |
 | `PGPASSWORD`, or `PGPASSFILE` | | The password, or the [file](#passwords) with it. |
-| `PGSSLMODE` | `prefer` | Such as `verify-full`. Also used for a cluster whose DSN does not say. |
+| `PGSSLMODE` | `prefer` | Such as `verify-full`. Also used for a cluster whose URI does not say. |
 | `RK_CLUSTERS_FILE` | none | Path to the [clusters](#clusters). |
 | `RK_PLATFORM_NAME`, or `RK_PLATFORM_NAME_FILE` | `rolekeeper` | The name, or the path to it. Not both. |
 | `RK_PLATFORM_SHORT_NAME`, or `RK_PLATFORM_SHORT_NAME_FILE` | `slp` | The short name, or the path to it. Not both. |
@@ -193,7 +193,7 @@ CREATE DATABASE rolekeeper;
 GRANT CREATE ON DATABASE rolekeeper TO rolekeeper_api, pomegrant;
 ```
 
-In each cluster that it manages, the account of the DSN:
+In each cluster that it manages, the account of the URI:
 
 ```sql
 CREATE ROLE rolekeeper LOGIN CREATEROLE CREATEDB PASSWORD 'secret';
@@ -214,11 +214,10 @@ uv pip install --system --native-tls -r gui/requirements.txt
 
 # Once, and again after an upgrade: creates the API's tables.
 python -c '
-import psycopg
 from config import Config
-from store.declaration import create_tables
-with psycopg.connect() as connection:
-    create_tables(store_connection=connection, config=Config())
+from store.store import Store
+with Store.connect(config=Config()) as store:
+    store.create_tables()
 '
 
 uvicorn api.app:app --port 8000

@@ -1,8 +1,5 @@
 **
-!*.py
-!postgres
-!reconcile
-!store
+!shared
 !gui
 gui/web/node_modules
 gui/web/dist

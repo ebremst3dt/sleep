@@ -3,7 +3,7 @@
 Both connections take what they are not given here from the libpq environment
 variables, such as PGUSER and PGPASSWORD. The one to the store also takes its
 host, port and catalog from them. The one to a managed cluster goes to the host
-and port that are stored for it, or uses its URI: see storing.clusters.
+and port that are stored for it, or uses its URI: see api.storing.clusters.
 """
 
 from __future__ import annotations
@@ -13,20 +13,20 @@ from contextlib import asynccontextmanager, suppress
 import logging
 from fastapi import FastAPI, HTTPException
 import psycopg
-from config import Config
-from logs import setup_logging
-from postgres.cluster import Cluster
-from postgres.role import Role, RoleName
-from reconciling.preview import preview_cluster
-from reconciling.reconcile import (
+from api.cluster import Cluster
+from api.config import Config
+from api.logs import setup_logging
+from api.reconciling.preview import preview_cluster
+from api.reconciling.reconcile import (
     reconcile_cluster,
     reconcile_platform,
     record_unreachable_cluster,
 )
+from api.storing.clusters import get_cluster
+from api.storing.results import ReconcileClusterResult, PreviewClusterResult
+from api.storing.store import Store
 from shared.platform import Platform, ClusterSettings
-from storing.clusters import get_cluster
-from storing.results import ReconcileClusterResult, PreviewClusterResult
-from storing.store import Store
+from shared.postgres.role import Role, RoleName
 
 logger = logging.getLogger(__name__)
 

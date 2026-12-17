@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 from collections.abc import Collection
-from postgres.cluster import ClusterDeclaration
-from postgres.role import RoleName
-from role_names import RoleNames, RoleType
+from api.cluster import ClusterDeclaration
+from shared.postgres.role import RoleName
+from shared.role_names import RoleNames, RoleType
 
 
 def access_tree(declaration: ClusterDeclaration, role: RoleName) -> str:

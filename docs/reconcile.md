@@ -1,7 +1,7 @@
 # Reconcile
 
 Reconciling makes the cluster match what is declared. The code is in
-[reconciling/](../reconciling/).
+[reconciling/](../api/reconciling/).
 
 Roles and memberships belong to the cluster, and schemas and privileges to one catalog, so each
 has its own plan, and its own transaction. Each step is about one thing. One
@@ -18,8 +18,8 @@ catalogs. It is dropped last, because PostgreSQL refuses to drop a role that sti
 privileges in some catalog. The cleanup only connects to the catalogs where such a role has
 something, which is none of them most of the time.
 
-[reconcile.py](../reconciling/reconcile.py) does all of this for a cluster in the
-[store](store.md). [preview.py](../reconciling/preview.py) makes the same plans without applying
+[reconcile.py](../api/reconciling/reconcile.py) does all of this for a cluster in the
+[store](store.md). [preview.py](../api/reconciling/preview.py) makes the same plans without applying
 them, for the API's [plan](api.md#plan) route. One step by hand, for a `catalog` of `cluster_declaration.catalogs` and with a
 connection to it:
 
@@ -51,13 +51,13 @@ created after it.
 
 `postgres_version` in the [config](../README.md#configuration) picks the set of read
 queries. Reading refuses a cluster of any other version. Each supported
-version has a file in [reconciling/reading/](../reconciling/reading/), listed in
-[postgres_versions.py](../reconciling/reading/postgres_versions.py). Only 18 is supported.
+version has a file in [reconciling/reading/](../api/reconciling/reading/), listed in
+[postgres_versions.py](../api/reconciling/reading/postgres_versions.py). Only 18 is supported.
 
 ## What a plan contains
 
 The plans of a cluster with one catalog, as `plans_text` in
-[text.py](../reconciling/planning/text.py) writes them:
+[text.py](../api/reconciling/planning/text.py) writes them:
 
 ```text
 Cluster
@@ -90,7 +90,7 @@ although it is dropped after them, and what the cleanup revokes is in the sectio
 catalog.
 
 `plan.changes` has the changes in the order they run. The classes are in
-[change.py](../reconciling/writing/change.py).
+[change.py](../api/reconciling/writing/change.py).
 
 | Plan | Class | What it holds |
 | --- | --- | --- |

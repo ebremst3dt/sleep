@@ -4,12 +4,12 @@
 setup_logging(config=config)
 ```
 
-`setup_logging` is in [logs.py](../logs.py). Call it once when the program starts.
+`setup_logging` is in [logs.py](../api/logs.py). Call it once when the program starts.
 Messages go to stderr.
 
 ```text
-[20261209 10:15:02] INFO reconciling.reading.read read.py:112: read 14 role(s) that start with slp_local_dev_ in catalog warehouse
-[20261209 10:15:02] WARNING reconciling.planning.plan plan.py:233: schema marts does not exist yet, so its grants were not planned
+[20261209 10:15:02] INFO api.reconciling.reading.read read.py:112: read 14 role(s) that start with slp_local_dev_ in catalog warehouse
+[20261209 10:15:02] WARNING api.reconciling.planning.plan plan.py:233: schema marts does not exist yet, so its grants were not planned
 ```
 
 Each line names the module and the file and line the message comes from.

@@ -12,7 +12,7 @@ from operator import attrgetter
 from gui.server.pome_notation.parse import NotationProblem, ParsedCluster, ParsedRole
 from gui.server.requests import Change, ChangeKind
 from gui.server.reviews import RoleRules, with_impossible
-from postgres.role import Role, RoleName, effective_roles
+from shared.postgres.role import Role, RoleName, effective_roles
 
 
 @dataclass(frozen=True)

@@ -5,8 +5,8 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 from pydantic import TypeAdapter
-from postgres.role import Role
 from shared.platform import Platform
+from shared.postgres.role import Role
 
 _ROLE = TypeAdapter(Role)
 _ROLES = TypeAdapter(list[Role])

@@ -1,22 +1,23 @@
 ---
 name: readme-config
-description: In this project the Configuration section of README.md always matches the Config class in config.py. Use whenever adding, removing, renaming or changing a setting, its environment variable, its default or its validation in config.py, and when reviewing such a change.
+description: In this project the Configuration section of README.md always matches the Config class in api/config.py and the RoleNameConfig it builds on, in shared/role_names.py. Use whenever adding, removing, renaming or changing a setting, its environment variable, its default or its validation in either, and when reviewing such a change.
 ---
 
 # The README always shows the current configuration
 
 Erik asked on 2026-12-09 that "the config should be continuously updated on the
 readme". The `# Configuration` section of `README.md` is the reference for every
-setting, so it must never lag behind `config.py`.
+setting, so it must never lag behind `api/config.py`.
 
 ## When this applies
 
-Any change to the `Config` class in `config.py`:
+Any change to the `Config` class in `api/config.py`, or to `RoleNameConfig` in
+`shared/role_names.py`, whose settings `Config` has too, first:
 
 - a setting is added, removed or renamed
 - its environment variable or its default changes
 - what it is used for changes
-- the rules in `Config.__post_init__` change
+- the rules in the `__post_init__` of either change
 
 ## What to do
 
@@ -38,5 +39,5 @@ not add prose there.
 
 Compare the two side by side: every field in `Config` has a row, every row has a
 field, and each environment variable name and default in the table is the literal one
-in `config.py`. Say in the report that the README was updated, or that the change did
+in the code. Say in the report that the README was updated, or that the change did
 not touch `Config`.

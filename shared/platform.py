@@ -18,7 +18,7 @@ class ClusterSettings:
 
 # No PostgreSQL equivalent: what the platform is called, such as "rolekeeper". Any text
 # that is not empty, from RK_PLATFORM_NAME. Not the short name that the role names start
-# with: that is platform_short_name in role_names.RoleNameConfig.
+# with: that is platform_short_name in shared.role_names.RoleNameConfig.
 PlatformName = NewType("PlatformName", str)
 
 

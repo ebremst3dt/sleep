@@ -1,6 +1,6 @@
 ---
 name: plenv-env-vars
-description: In this project environment variables are read with the plenv library (env_var, env_var_int, env_var_bool, env_var_path and so on), never with os.environ, os.getenv or hand-written helpers around them. Use whenever adding or changing a setting, reading an environment variable, or reviewing code that does, in config.py, gui/server/settings.py or anywhere else in Python here.
+description: In this project environment variables are read with the plenv library (env_var, env_var_int, env_var_bool, env_var_path and so on), never with os.environ, os.getenv or hand-written helpers around them. Use whenever adding or changing a setting, reading an environment variable, or reviewing code that does, in api/config.py, shared/role_names.py, gui/server/settings.py or anywhere else in Python here.
 ---
 
 # Environment variables are read with plenv

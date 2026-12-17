@@ -23,8 +23,8 @@ from gui.server.reviews import (
     keep_fixed_attributes,
     late_end_problem,
 )
-from postgres.role import Role, RoleName, effective_roles
-from schema_roles import without_end
+from shared.postgres.role import Role, RoleName, effective_roles
+from shared.schema_roles import without_end
 
 
 @dataclass(frozen=True)

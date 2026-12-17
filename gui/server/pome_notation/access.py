@@ -1,11 +1,11 @@
-"""The roles that stand for access to a schema or a catalog: see schema_roles. The
+"""The roles that stand for access to a schema or a catalog: see shared.schema_roles. The
 notation has -r, -rw and -c for being a member of one."""
 
 from __future__ import annotations
 from collections.abc import Collection
 from dataclasses import replace
-from postgres.role import Role, RoleName
-from role_names import RoleType
+from shared.postgres.role import Role, RoleName
+from shared.role_names import RoleType
 
 READ, WRITE, CREATE = f"_{RoleType.READ}", f"_{RoleType.WRITE}", "_create"
 

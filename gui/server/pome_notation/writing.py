@@ -14,8 +14,8 @@ from gui.server.pome_notation.access import (
 )
 from gui.server.pome_notation.parse import end_date_problem, read_end_date
 from gui.server.pome_notation.platform import PomePlatform
-from postgres.role import Role, RoleName
-from role_names import RoleNameConfig, RoleNames
+from shared.postgres.role import Role, RoleName
+from shared.role_names import RoleNameConfig, RoleNames
 
 _KEY = """\
 # --cluster  the roles after it are in this cluster

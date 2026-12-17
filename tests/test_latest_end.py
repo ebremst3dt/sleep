@@ -3,13 +3,13 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 import pytest
-from config import Config
+from api.config import Config
 from gui.server.requests import Change, ChangeKind
 from gui.server.reviews import ChangeError, RoleRules, changed_roles
 from gui.server.settings import Settings
 from gui.server.snapshots import SnapshotSettings
-from postgres.role import Role, RoleName
-from role_names import RoleNames
+from shared.postgres.role import Role, RoleName
+from shared.role_names import RoleNames
 
 
 def settings(days: int, file: Path | None = None) -> Settings:

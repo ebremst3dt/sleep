@@ -22,8 +22,8 @@ from gui.server.granters import Granter
 from gui.server.login import User
 from gui.server.people import OwnRole, Person
 from gui.server.requests import Change, ChangeKind, RoleRequest
-from postgres.role import Role, RoleName
 from shared.platform import PlatformName
+from shared.postgres.role import Role, RoleName
 
 
 class AuditAction(StrEnum):

@@ -213,8 +213,8 @@ uv pip install --system --native-tls -r gui/requirements.txt
 
 # Once, and again after an upgrade: creates the API's tables.
 python -c '
-from config import Config
-from storing.store import Store
+from api.config import Config
+from api.storing.store import Store
 with Store.connect(config=Config()) as store:
     store.create_tables()
 '

@@ -12,8 +12,8 @@ from psycopg import sql
 from psycopg.rows import class_row
 from gui.server.people import OwnRole
 from gui.server.requests import Change, ChangeKind
-from postgres.role import Role, RoleName, effective_roles
 from shared.platform import PlatformName
+from shared.postgres.role import Role, RoleName, effective_roles
 
 
 @dataclass(frozen=True)

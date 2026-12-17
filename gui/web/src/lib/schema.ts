@@ -848,9 +848,8 @@ export interface components {
          *
          *     Defaults match what CREATE ROLE gives you when no options are specified.
          *
-         *     Used both for a role that is declared and for one read from the cluster: see
-         *     reconciling.reading.state.ClusterState. One that was read never has a password, which is
-         *     not read.
+         *     Used both for a role that is declared and for one read from the cluster. One
+         *     that was read never has a password, which is not read.
          */
         Role: {
             /** Name */

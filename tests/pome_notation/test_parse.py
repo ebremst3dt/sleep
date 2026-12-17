@@ -4,7 +4,7 @@ from pathlib import Path
 import re
 import pytest
 from gui.server.pome_notation.parse import PomeNotationParser
-from postgres.role import Role
+from shared.postgres.role import Role
 from tests.pome_notation.examples import (
     CONFIG,
     JUNE_ENDS,

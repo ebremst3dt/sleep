@@ -87,7 +87,7 @@ A role comes back like this:
 }
 ```
 
-These are the fields of `Role` in [postgres/role.py](../postgres/role.py), without
+These are the fields of `Role` in [postgres/role.py](../shared/postgres/role.py), without
 `hashed_password`, which is never returned. `PUT` takes the same fields, and `name`
 must be the role in the path. The role is replaced as a whole: a field that is left
 out gets its default, so send every field when editing. The password is the

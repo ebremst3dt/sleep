@@ -51,6 +51,8 @@ flowchart TD
   it is found at the next reconcile.
 - A new cluster is changed at its first reconcile. [Look at its plan first](setup.md#4-look-at-the-plan-of-a-new-cluster).
 - The API has no login, so only the backend may be able to reach it.
+- The API's code is in [api/](../api/) and the backend's in [gui/server/](../gui/server/). Neither imports the
+  other. What both use, such as `Role` and how roles are named, is in [shared/](../shared/).
 
 ## What configures each program
 

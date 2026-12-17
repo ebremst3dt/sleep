@@ -10,9 +10,9 @@ from gui.server.people import OwnRole, Person
 from gui.server.pome_notation.changes import GranterChange, find_changes
 from gui.server.pome_notation.cluster import ClusterRoles
 from gui.server.pome_notation.platform import PomePlatform
-from postgres.role import Role, RoleName
-from schema_roles import catalog_create_role, schema_roles
 from shared.platform import PlatformName
+from shared.postgres.role import Role, RoleName
+from shared.schema_roles import catalog_create_role, schema_roles
 from tests.pome_notation.examples import LATEST_END, names, read, write
 
 TEXTS = ["", " ", "word", "åäö 🍎", '"', "\\", "\\n", "\n", "\r\n", "#", "--role x"]

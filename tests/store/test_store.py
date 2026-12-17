@@ -9,22 +9,22 @@ from fastapi import HTTPException
 import psycopg
 import pytest
 from api import app as api
-from config import Config
-from postgres.catalog import Catalog
-from postgres.cluster import Cluster, ClusterDeclaration, ClusterRoleDeclaration
-from postgres.password import hash_password
-from postgres.role import Role
-from postgres.schema import Schema
-from reconciling.reconcile import reconcile_platform
-from storing.clusters import get_cluster
-from reconciling import reconcile
-from storing.results import (
+from api.cluster import Cluster, ClusterDeclaration, ClusterRoleDeclaration
+from api.config import Config
+from api.reconciling import reconcile
+from api.reconciling.reconcile import reconcile_platform
+from api.storing.clusters import get_cluster
+from api.storing.results import (
     ReconcileClusterResult,
     ReconcilePlatformResult,
     ReconcileClusterRoleResult,
     PreviewClusterResult,
 )
-from storing.store import Store
+from api.storing.store import Store
+from shared.postgres.catalog import Catalog
+from shared.postgres.password import hash_password
+from shared.postgres.role import Role
+from shared.postgres.schema import Schema
 from tests.browser.cluster import CATALOG, ENDS, PIPELINE, example_declaration
 from tests.pome_notation.examples import RAW_READ, name
 

@@ -1,5 +1,5 @@
 # PomeGrant: the web app, and the login in front of rolekeeper's API. Build it from the
-# root of the repository, because it uses the types of the rest of it:
+# root of the repository, because it uses the types in shared/:
 # The base of the last stage is only for amd64, which a Mac has to ask for:
 #   docker build --platform linux/amd64 -f gui/Dockerfile -t rolekeeper-gui .
 
@@ -28,10 +28,7 @@ ENV PATH="/opt/venv/bin:$PATH" \
     POME_STATIC_DIR=/app/static
 WORKDIR /app
 COPY --from=packages /opt/venv /opt/venv
-COPY *.py ./
-COPY postgres ./postgres
-COPY reconciling ./reconciling
-COPY storing ./storing
+COPY shared ./shared
 COPY gui/__init__.py ./gui/__init__.py
 COPY gui/server ./gui/server
 COPY --from=web /web/dist ./static

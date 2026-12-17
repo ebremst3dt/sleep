@@ -2,9 +2,9 @@ from __future__ import annotations
 import logging
 import psycopg
 import pytest
-from postgres.role import Role, RoleAttribute
-from reconciling.writing.apply import apply_changes
-from reconciling.writing.change import AlterRole, CreateRole
+from api.reconciling.writing.apply import apply_changes
+from api.reconciling.writing.change import AlterRole, CreateRole
+from shared.postgres.role import Role, RoleAttribute
 from tests.pome_notation.examples import name
 
 HASH = f"SCRAM-SHA-256$4096:c2FsdHNhbHRzYWx0c2E=${'A' * 43}=:{'B' * 43}="

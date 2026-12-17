@@ -4,7 +4,7 @@ Everything here is a plain PostgreSQL role. A role gets everything the roles in 
 `member_of` have, added together; nothing ever takes access away.
 
 PostgreSQL has no read or write level of its own, so every schema gets two roles
-that stand for them ([schema_roles.py](../schema_roles.py)). Give a role access to a
+that stand for them ([schema_roles.py](../shared/schema_roles.py)). Give a role access to a
 schema by making it a member of one of those.
 
 Nothing here creates a schema; it only creates roles and grants them privileges.

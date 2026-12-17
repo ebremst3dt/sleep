@@ -5,7 +5,7 @@ import pytest
 from gui.server.pome_notation.cart import CartChanges, find_cart_changes
 from gui.server.requests import Change, ChangeKind
 from gui.server.reviews import RoleRules
-from postgres.role import Role, RoleName
+from shared.postgres.role import Role, RoleName
 from tests.pome_notation.examples import (
     ACCESS,
     JUNE_ENDS,

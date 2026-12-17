@@ -15,8 +15,8 @@ import psycopg
 from psycopg import sql
 from psycopg.rows import class_row
 from gui.server.login import User
-from postgres.role import RoleName
 from shared.platform import PlatformName
+from shared.postgres.role import RoleName
 
 
 class ChangeKind(StrEnum):

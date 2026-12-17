@@ -84,10 +84,10 @@ from gui.server.reviews import (
 from gui.server.rolekeeper import Rolekeeper, RolekeeperError
 from gui.server.settings import Settings
 from gui.server.snapshots import Snapshot, SnapshotSettings, SnapshotTables
-from postgres.role import Role, RoleName
-from role_names import RoleNameConfig, RoleNames
-from schema_roles import without_end
 from shared.platform import PlatformName, ClusterSettings
+from shared.postgres.role import Role, RoleName
+from shared.role_names import RoleNameConfig, RoleNames
+from shared.schema_roles import without_end
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)

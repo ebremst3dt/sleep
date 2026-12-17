@@ -1,7 +1,7 @@
 import { names } from './names.svelte';
 import type { Role, Wanted } from './types';
 
-// The defaults of postgres.role.Role.
+// The defaults of shared.postgres.role.Role.
 export const newRole = (name: string): Role => ({
 	name,
 	superuser: false,
@@ -193,7 +193,7 @@ export interface CatalogAccess {
 	create: string; // the role that may create schemas in it
 }
 
-// The roles that schema_roles.py makes for access, found by their names because the
+// The roles that shared/schema_roles.py makes for access, found by their names because the
 // API does not return the declared schemas.
 export function schemaAccess(roles: Role[]): SchemaAccess[] {
 	const byName = new Map(roles.map((role) => [role.name, role]));

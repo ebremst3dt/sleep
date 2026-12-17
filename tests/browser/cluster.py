@@ -6,11 +6,11 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 import psycopg
 from psycopg import sql
-from config import Config
-from postgres.catalog import Catalog
-from postgres.cluster import ClusterDeclaration
-from postgres.role import Role, RoleName
-from schema_roles import (
+from api.cluster import ClusterDeclaration
+from api.config import Config
+from shared.postgres.catalog import Catalog
+from shared.postgres.role import Role, RoleName
+from shared.schema_roles import (
     catalog_create_grant,
     catalog_create_role,
     read_write_schema,

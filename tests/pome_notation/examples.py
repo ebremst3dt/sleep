@@ -12,10 +12,10 @@ from gui.server.pome_notation.parse import (
 )
 from gui.server.pome_notation.platform import PomePlatform
 from gui.server.pome_notation.writing import write_pome
-from postgres.role import Role, RoleName
-from role_names import RoleNameConfig, RoleNames
-from schema_roles import catalog_create_role, schema_roles
 from shared.platform import PlatformName
+from shared.postgres.role import Role, RoleName
+from shared.role_names import RoleNameConfig, RoleNames
+from shared.schema_roles import catalog_create_role, schema_roles
 
 ZONE = ZoneInfo("Europe/Stockholm")
 # Every setting that is part of a name, so that the environment of who runs it is not.

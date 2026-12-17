@@ -5,8 +5,8 @@ from dataclasses import dataclass
 from gui.server.granters import Granter
 from gui.server.people import Person
 from gui.server.pome_notation.cluster import ClusterRoles
-from postgres.role import Role
 from shared.platform import PlatformName
+from shared.postgres.role import Role
 
 
 @dataclass(frozen=True)

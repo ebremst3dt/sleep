@@ -1,7 +1,7 @@
 from __future__ import annotations
 from dataclasses import replace
 from gui.server.pome_notation.access import access_roles, plain_access_role
-from postgres.role import Role
+from shared.postgres.role import Role
 from tests.pome_notation.examples import ACCESS, JUNE_ENDS, RAW_READ, RAW_WRITE, name
 
 

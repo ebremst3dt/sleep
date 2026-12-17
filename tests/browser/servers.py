@@ -17,10 +17,10 @@ import urllib.request
 import psycopg
 from psycopg import sql
 from pydantic import TypeAdapter
-from postgres.cluster import Cluster
-from postgres.role import Role
-from storing.results import ReconcileClusterResult
-from storing.store import Store
+from api.cluster import Cluster
+from api.storing.results import ReconcileClusterResult
+from api.storing.store import Store
+from shared.postgres.role import Role
 from tests.browser.cluster import (
     CATALOG,
     CONFIG,

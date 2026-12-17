@@ -31,29 +31,29 @@ from datetime import UTC, datetime
 import sys
 import psycopg
 from psycopg import sql
-from config import Config
-from logs import Colour, coloured, setup_logging, timestamp
-from postgres.catalog import Catalog, CatalogGrant, CatalogPrivilege
-from postgres.cluster import ClusterDeclaration
-from postgres.grants import TableGrant, TablePrivilege
-from postgres.password import hash_password
-from postgres.role import Role, RoleName
-from postgres.schema import SchemaGrant, SchemaPrivilege
-from reconciling.writing.change import DropRole
-from reconciling.planning.catalog_plan import CatalogPlan
-from reconciling.planning.drop_role_plan import DropRolePlan
-from reconciling.planning.cluster_role_plan import ClusterRolePlan
-from reconciling.planning.text import plans_text
-from reconciling.planning.revoke_all_plan import RevokeAllPlan
-from reconciling.reading.read import read_catalog_state, read_cluster_state
-from reconciling.reading.state import (
+from api.cluster import ClusterDeclaration
+from api.config import Config
+from api.logs import Colour, coloured, setup_logging, timestamp
+from api.reconciling.planning.catalog_plan import CatalogPlan
+from api.reconciling.planning.cluster_role_plan import ClusterRolePlan
+from api.reconciling.planning.drop_role_plan import DropRolePlan
+from api.reconciling.planning.revoke_all_plan import RevokeAllPlan
+from api.reconciling.planning.text import plans_text
+from api.reconciling.reading.read import read_catalog_state, read_cluster_state
+from api.reconciling.reading.state import (
     CatalogState,
     ClusterState,
     DefaultPrivilegesKey,
     RelationName,
 )
-from role_names import RoleNames, RoleType
-from schema_roles import (
+from api.reconciling.writing.change import DropRole
+from shared.postgres.catalog import Catalog, CatalogGrant, CatalogPrivilege
+from shared.postgres.grants import TableGrant, TablePrivilege
+from shared.postgres.password import hash_password
+from shared.postgres.role import Role, RoleName
+from shared.postgres.schema import SchemaGrant, SchemaPrivilege
+from shared.role_names import RoleNames, RoleType
+from shared.schema_roles import (
     catalog_create_grant,
     catalog_create_role,
     read_write_schema,

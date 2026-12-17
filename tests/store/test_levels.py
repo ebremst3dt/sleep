@@ -7,11 +7,11 @@ import psycopg
 from psycopg import sql
 import pytest
 from api import app as api
-from config import Config
-from postgres.catalog import Catalog
-from postgres.cluster import Cluster
-from storing.results import ReconcileClusterResult
-from storing.store import Store
+from api.cluster import Cluster
+from api.config import Config
+from api.storing.results import ReconcileClusterResult
+from api.storing.store import Store
+from shared.postgres.catalog import Catalog
 from tests.browser.cluster import (
     CATALOG,
     OTHER_CATALOG,

@@ -5,8 +5,8 @@ import pytest
 from gui.server.granters import Granter
 from gui.server.pome_notation.cluster import ClusterRoles
 from gui.server.pome_notation.platform import PomePlatform
-from postgres.role import Role, RoleName
 from shared.platform import PlatformName
+from shared.postgres.role import Role, RoleName
 from tests.pome_notation.examples import (
     ACCESS,
     JUNE_ENDS,

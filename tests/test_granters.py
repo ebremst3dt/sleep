@@ -8,7 +8,7 @@ import pytest
 from gui.server.granters import Granter, Granting, granting
 from gui.server.people import OwnRole
 from gui.server.requests import Change, ChangeKind
-from postgres.role import Role, RoleName
+from shared.postgres.role import Role, RoleName
 
 NOW = datetime(2027, 1, 1, tzinfo=UTC)
 TEAM, OTHER, LEAD = RoleName("team"), RoleName("other"), RoleName("lead")

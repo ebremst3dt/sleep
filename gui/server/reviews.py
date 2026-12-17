@@ -6,8 +6,8 @@ from collections.abc import Collection
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from gui.server.requests import Change, ChangeKind, ChangeStatus
-from postgres.role import Role, RoleName, effective_roles
-from role_names import RoleNames
+from shared.postgres.role import Role, RoleName, effective_roles
+from shared.role_names import RoleNames
 
 UNDECIDED = (ChangeStatus.PENDING, ChangeStatus.APPROVING)
 CATALOGS_NOT_ALLOWED = "roles that can create catalogs are turned off in this app"

@@ -4,7 +4,7 @@ from __future__ import annotations
 from collections.abc import Collection
 from dataclasses import dataclass
 from gui.server.audit import differences
-from postgres.role import Role, RoleName
+from shared.postgres.role import Role, RoleName
 
 
 @dataclass(frozen=True)

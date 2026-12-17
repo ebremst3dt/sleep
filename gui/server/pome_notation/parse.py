@@ -15,9 +15,9 @@ import re
 from zoneinfo import ZoneInfo
 from gui.server.login import normal_id
 from gui.server.pome_notation.access import CREATE, READ, WRITE
-from postgres.role import Role, RoleName, role_name_problem
-from role_names import RoleNameConfig, RoleNames
-from validation import LONGEST_CLUSTER, name_part_problem
+from shared.postgres.role import Role, RoleName, role_name_problem
+from shared.role_names import RoleNameConfig, RoleNames
+from shared.validation import LONGEST_CLUSTER, name_part_problem
 
 # A comment, something in quotes, or anything without spaces.
 _WORD = re.compile(r'\s*(#.*|"(?:[^"\\]|\\.)*"(?=\s|$)|[^\s"]+(?=\s|$))')

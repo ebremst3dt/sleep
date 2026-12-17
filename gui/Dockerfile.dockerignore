@@ -1,0 +1,9 @@
+**
+!*.py
+!postgres
+!reconcile
+!store
+!gui
+gui/web/node_modules
+gui/web/dist
+**/__pycache__

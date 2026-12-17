@@ -11,13 +11,19 @@ declaration can never reach it.
 ```python
 from store.declaration import create_tables, load_existing_cluster, save_cluster
 
-create_tables(store_connection, config)  # once
-save_cluster(store_connection, "local", cluster)  # replace what is declared
+create_tables(store_connection=store_connection, config=config)  # once
+save_cluster(store_connection=store_connection, cluster=cluster)  # replace what is declared
 store_connection.commit()
 cluster = load_existing_cluster(
-    store_connection, "local", config, cluster_connection
+    store_connection=store_connection,
+    name="local",
+    config=config,
+    cluster_connection=cluster_connection,
 )
 ```
+
+`create_tables` can be run again. It adds what an older store is missing, such as the
+end date of a membership.
 
 `store_connection` is a connection to the catalog with the tables.
 `cluster_connection` is the one to the managed cluster. `load_existing_cluster` returns a `Cluster`, which a
@@ -27,7 +33,7 @@ cluster = load_existing_cluster(
 | --- | --- |
 | `cluster` | One managed cluster, with the platform it is part of, the host and port it is reached at, whether a pulse applies its changes, and its pulse timer. |
 | `role` | A declared role with its attributes. The password is stored only as a SCRAM-SHA-256 hash. |
-| `membership` | A role that is a member of another. |
+| `membership` | A role that is a member of another, and when that ends if it does. |
 | `membership_admin` | A role that may decide the members of another: see [granters](granters.md). |
 | `catalog` | A catalog of the managed cluster that has declared grants or schemas. |
 | `schema` | A declared schema, with its owner. |
@@ -40,6 +46,55 @@ A cluster that is saved for the first time becomes part of the platform that the
 [config](../README.md#configuration) names as `platform_name`. Every function only
 sees the clusters of that platform, so several platforms can share one store. A
 cluster name is still unique in the whole store.
+
+### The clusters file
+
+`clusters_file` in the [config](../README.md#configuration) names a file that lists the
+clusters, one per line, as its name and its DSN:
+
+```text
+# name = DSN
+main = postgresql://rolekeeper:secret@db.example.com:5432
+reports = host=reports.example.com user=rolekeeper password=secret
+```
+
+The name can only have lowercase letters and digits, at most 16, because it is part of the
+[name of every role](roles.md#names) in the cluster. The DSN must say the host. A catalog in
+it is not used: each declared catalog is connected to in turn.
+
+The [API](api.md) reads the file once a minute. A cluster that is new in it is added to the
+store with nothing declared, so roles can be added to it, and with applying off. A
+cluster that is taken out of the file is no longer connected to, but it stays in the store
+with what is declared for it, and in the GUI.
+
+Only the name, host and port are stored, never the DSN.
+
+### Renaming a platform
+
+The clusters carry the platform's name, so a new name in the config alone leaves the app
+without clusters: it shows and reconciles none, and removes nothing. Give the rows the
+new name too, and do the same for the requests and the audit of the [GUI](gui.md):
+
+```sql
+UPDATE zzz_store.cluster SET platform = 'new' WHERE platform = 'old';
+UPDATE zzz_gui.request SET platform = 'new' WHERE platform = 'old';
+UPDATE zzz_gui.audit_entry SET platform = 'new' WHERE platform = 'old';
+```
+
+If the name comes from a file, neither app needs a restart.
+
+### Changing the short name
+
+The `platform_short_name` and the cluster's name are part of the
+[name of every role](roles.md#names), so changing either means new names for all of them.
+With a new short name in the config alone, the stored roles no longer follow the naming rule:
+every reconcile fails with an error that says so, and nothing in the cluster changes.
+
+Saving the cluster again with the new names makes the next reconcile create new roles. The
+old ones stay in the cluster, with their access and what they own, because a plan leaves
+roles with another prefix alone. Removing them is up to you.
+
+### What is checked
 
 Deleting a row deletes what depends on it: a role takes its memberships and grants
 with it, and a cluster everything.

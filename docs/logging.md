@@ -1,15 +1,15 @@
 # Logging
 
 ```python
-setup_logging(config)
+setup_logging(config=config)
 ```
 
 `setup_logging` is in [logs.py](../logs.py). Call it once when the program starts.
 Messages go to stderr.
 
 ```text
-[20261209 10:15:02] INFO reconcile.reading.read read.py:112: read 14 role(s) that start with zzz_dev_ in catalog warehouse
-[20261209 10:15:02] WARNING reconcile.planning.plan plan.py:233: schema marts does not exist yet, so its grants were not planned
+[20261209 10:15:02] INFO reconciling.reading.read read.py:112: read 14 role(s) that start with slp_local_dev_ in catalog warehouse
+[20261209 10:15:02] WARNING reconciling.planning.plan plan.py:233: schema marts does not exist yet, so its grants were not planned
 ```
 
 Each line names the module and the file and line the message comes from.
@@ -28,7 +28,7 @@ to a file or a pipe, a line has no colour codes.
 
 | Setting | Environment variable | Shows at `DEBUG` |
 | --- | --- | --- |
-| `debug` | `ZZZ_DEBUG=True` | All of the below. |
-| `debug_read` | `ZZZ_DEBUG_READ=True` | Each query that is run and how many rows it returned. |
-| `debug_plan` | `ZZZ_DEBUG_PLAN=True` | Each planned change, and what was compared and left alone. |
-| `debug_apply` | `ZZZ_DEBUG_APPLY=True` | Each statement as it is run. |
+| `debug` | `RK_DEBUG=True` | All of the below. |
+| `debug_read` | `RK_DEBUG_READ=True` | Each query that is run and how many rows it returned. |
+| `debug_plan` | `RK_DEBUG_PLAN=True` | Each planned change, and what was compared and left alone. |
+| `debug_apply` | `RK_DEBUG_APPLY=True` | Each statement as it is run. |

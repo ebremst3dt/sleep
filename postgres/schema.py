@@ -39,13 +39,13 @@ class SchemaGrant:
     with_grant_option: bool = False
 
     def __post_init__(self) -> None:
-        require_grantee(self.grantee, self.public)
+        require_grantee(grantee=self.grantee, public=self.public)
 
     def grant_statement(self, schema: str) -> sql.Composed:
         return sql.SQL("GRANT {} ON SCHEMA {} TO {}{};").format(
             sql.SQL(", ").join(_PRIVILEGE_SQL[p] for p in sorted(self.privileges)),
             sql.Identifier(schema),
-            grantee_sql(self.grantee),
+            grantee_sql(grantee=self.grantee),
             sql.SQL(" WITH GRANT OPTION" if self.with_grant_option else ""),
         )
 
@@ -53,7 +53,7 @@ class SchemaGrant:
         return sql.SQL("REVOKE {} ON SCHEMA {} FROM {};").format(
             sql.SQL(", ").join(_PRIVILEGE_SQL[p] for p in sorted(self.privileges)),
             sql.Identifier(schema),
-            grantee_sql(self.grantee),
+            grantee_sql(grantee=self.grantee),
         )
 
 
@@ -74,15 +74,15 @@ class Schema:
     Field metadata names the matching column in pg_namespace.
     """
 
-    name: str = field(metadata=column("nspname"))  # the name after CREATE SCHEMA
+    name: str = field(metadata=column(name="nspname"))  # the name after CREATE SCHEMA
     # AUTHORIZATION in CREATE SCHEMA: used when the schema is created, and never
     # changed on a schema that exists. None = the role running the statement.
-    owner: RoleName | None = field(default=None, metadata=column("nspowner"))
+    owner: RoleName | None = field(default=None, metadata=column(name="nspowner"))
     # FOR ROLE in ALTER DEFAULT PRIVILEGES: the roles, besides the owner, whose
     # future tables are covered.
     table_creators: tuple[RoleName, ...] = ()
     # GRANT ... ON SCHEMA
-    grants: tuple[SchemaGrant, ...] = field(default=(), metadata=column("nspacl"))
+    grants: tuple[SchemaGrant, ...] = field(default=(), metadata=column(name="nspacl"))
     table_grants: tuple[TableGrant, ...] = ()  # GRANT ... ON ALL TABLES IN SCHEMA
     # GRANT ... ON ALL SEQUENCES IN SCHEMA
     sequence_grants: tuple[SequenceGrant, ...] = ()
@@ -93,12 +93,14 @@ class Schema:
             raise ValueError(
                 f"schema {self.name!r} needs an owner or at least one table creator"
             )
-        require_unique_names("table creator", self.table_creators)
+        require_unique_names(kind="table creator", names=self.table_creators)
         for creator in self.creators():
-            require_role_name(creator)
+            require_role_name(name=creator)
         require_declared_grantees(
-            grant.grantee
-            for grant in (*self.grants, *self.table_grants, *self.sequence_grants)
+            grantees=(
+                grant.grantee
+                for grant in (*self.grants, *self.table_grants, *self.sequence_grants)
+            )
         )
 
     def creators(self) -> tuple[RoleName, ...]:
@@ -131,7 +133,10 @@ class Schema:
         )
 
     def create_statements(self, if_not_exists: bool = False) -> list[sql.Composed]:
-        statements = [self.create_statement(if_not_exists), *self.grant_statements()]
+        statements = [
+            self.create_statement(if_not_exists=if_not_exists),
+            *self.grant_statements(),
+        ]
         if self.comment is not None:
             statements.append(self.comment_statement())
         return statements
@@ -142,10 +147,10 @@ class Schema:
         run, plus, through default privileges, what the creators create later."""
         object_grants = (*self.table_grants, *self.sequence_grants)
         return [
-            *(grant.grant_statement(self.name) for grant in self.grants),
-            *(grant.grant_statement(self.name) for grant in object_grants),
+            *(grant.grant_statement(schema=self.name) for grant in self.grants),
+            *(grant.grant_statement(schema=self.name) for grant in object_grants),
             *(
-                grant.default_privileges_statement(self.name, creator)
+                grant.default_privileges_statement(schema=self.name, creator=creator)
                 for creator in self.creators()
                 for grant in object_grants
             ),

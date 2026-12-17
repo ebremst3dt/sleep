@@ -60,7 +60,7 @@ def require_declared_grantees(grantees: Iterable[RoleName | None]) -> None:
     """Raises unless every grantee is PUBLIC or passes require_role_name."""
     for grantee in grantees:
         if grantee is not None:
-            require_role_name(grantee)
+            require_role_name(name=grantee)
 
 
 def grantee_sql(grantee: RoleName | None) -> sql.Composable:
@@ -129,11 +129,11 @@ class TableGrant:
 
     def __post_init__(self) -> None:
         """Rejects a grant that names both a grantee and PUBLIC, or neither."""
-        require_grantee(self.grantee, self.public)
+        require_grantee(grantee=self.grantee, public=self.public)
 
     def _grantee(self) -> sql.Composable:
         """Who the grant goes to, as it is written in a statement."""
-        return grantee_sql(self.grantee)
+        return grantee_sql(grantee=self.grantee)
 
     def _privileges(self) -> sql.Composed:
         """The privileges as a comma-separated list, in a fixed order."""
@@ -142,7 +142,10 @@ class TableGrant:
     def grant_statement(self, schema: str) -> sql.Composed:
         """Only covers the tables that exist in the schema when it runs."""
         return _grant_on_all(
-            self._privileges(), sql.SQL("TABLES"), schema, self._grantee()
+            privileges=self._privileges(),
+            kind=sql.SQL("TABLES"),
+            schema=schema,
+            grantee=self._grantee(),
         )
 
     def default_privileges_statement(
@@ -151,13 +154,20 @@ class TableGrant:
         """Covers tables that creator, or with no creator the role that runs it,
         creates in the schema from now on."""
         return _default_privileges(
-            self._privileges(), sql.SQL("TABLES"), schema, self._grantee(), creator
+            privileges=self._privileges(),
+            kind=sql.SQL("TABLES"),
+            schema=schema,
+            grantee=self._grantee(),
+            creator=creator,
         )
 
     def revoke_statement(self, schema: str) -> sql.Composed:
         """Only covers the tables that exist in the schema when it runs."""
         return _revoke_on_all(
-            self._privileges(), sql.SQL("TABLES"), schema, self._grantee()
+            privileges=self._privileges(),
+            kind=sql.SQL("TABLES"),
+            schema=schema,
+            grantee=self._grantee(),
         )
 
     def revoke_default_privileges_statement(
@@ -165,7 +175,11 @@ class TableGrant:
     ) -> sql.Composed:
         """Stops covering tables that creator creates in the schema from now on."""
         return _revoke_default_privileges(
-            self._privileges(), sql.SQL("TABLES"), schema, self._grantee(), creator
+            privileges=self._privileges(),
+            kind=sql.SQL("TABLES"),
+            schema=schema,
+            grantee=self._grantee(),
+            creator=creator,
         )
 
 
@@ -181,11 +195,11 @@ class SequenceGrant:
 
     def __post_init__(self) -> None:
         """Rejects a grant that names both a grantee and PUBLIC, or neither."""
-        require_grantee(self.grantee, self.public)
+        require_grantee(grantee=self.grantee, public=self.public)
 
     def _grantee(self) -> sql.Composable:
         """Who the grant goes to, as it is written in a statement."""
-        return grantee_sql(self.grantee)
+        return grantee_sql(grantee=self.grantee)
 
     def _privileges(self) -> sql.Composed:
         """The privileges as a comma-separated list, in a fixed order."""
@@ -194,7 +208,10 @@ class SequenceGrant:
     def grant_statement(self, schema: str) -> sql.Composed:
         """Only covers the sequences that exist in the schema when it runs."""
         return _grant_on_all(
-            self._privileges(), sql.SQL("SEQUENCES"), schema, self._grantee()
+            privileges=self._privileges(),
+            kind=sql.SQL("SEQUENCES"),
+            schema=schema,
+            grantee=self._grantee(),
         )
 
     def default_privileges_statement(
@@ -203,13 +220,20 @@ class SequenceGrant:
         """Covers sequences that creator, or with no creator the role that runs it,
         creates in the schema from now on."""
         return _default_privileges(
-            self._privileges(), sql.SQL("SEQUENCES"), schema, self._grantee(), creator
+            privileges=self._privileges(),
+            kind=sql.SQL("SEQUENCES"),
+            schema=schema,
+            grantee=self._grantee(),
+            creator=creator,
         )
 
     def revoke_statement(self, schema: str) -> sql.Composed:
         """Only covers the sequences that exist in the schema when it runs."""
         return _revoke_on_all(
-            self._privileges(), sql.SQL("SEQUENCES"), schema, self._grantee()
+            privileges=self._privileges(),
+            kind=sql.SQL("SEQUENCES"),
+            schema=schema,
+            grantee=self._grantee(),
         )
 
     def revoke_default_privileges_statement(
@@ -217,5 +241,9 @@ class SequenceGrant:
     ) -> sql.Composed:
         """Stops covering sequences that creator creates in the schema from now on."""
         return _revoke_default_privileges(
-            self._privileges(), sql.SQL("SEQUENCES"), schema, self._grantee(), creator
+            privileges=self._privileges(),
+            kind=sql.SQL("SEQUENCES"),
+            schema=schema,
+            grantee=self._grantee(),
+            creator=creator,
         )

@@ -29,13 +29,15 @@ def access_tree(cluster: Cluster, role: RoleName) -> str:
             last = index == len(entries) - 1
             branch = "└── " if last else "├── "
             if is_member:
-                result.append(f"{prefix}{branch}{label(other)}")
-                result += lines(other, prefix + ("    " if last else "│   "))
+                result.append(f"{prefix}{branch}{label(name=other)}")
+                result += lines(
+                    name=other, prefix=prefix + ("    " if last else "│   ")
+                )
             else:
                 result.append(f"{prefix}{branch}may grant {other} (no access)")
         return result
 
-    return "\n".join([label(role), *lines(role, "")])
+    return "\n".join([label(name=role), *lines(name=role, prefix="")])
 
 
 def highest_role_type(
@@ -43,6 +45,6 @@ def highest_role_type(
 ) -> RoleType | None:
     """The highest of the schema's roles found in roles, if any."""
     for role_type in reversed(RoleType):
-        if names.schema(catalog, schema, role_type) in roles:
+        if names.schema(catalog=catalog, schema=schema, role_type=role_type) in roles:
             return role_type
     return None

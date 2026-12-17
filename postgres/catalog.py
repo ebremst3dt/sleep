@@ -40,20 +40,20 @@ class CatalogGrant:
     public: bool = False
 
     def __post_init__(self) -> None:
-        require_grantee(self.grantee, self.public)
+        require_grantee(grantee=self.grantee, public=self.public)
 
     def grant_statement(self, catalog: str) -> sql.Composed:
         return sql.SQL("GRANT {} ON DATABASE {} TO {};").format(
             sql.SQL(", ").join(_PRIVILEGE_SQL[p] for p in sorted(self.privileges)),
             sql.Identifier(catalog),
-            grantee_sql(self.grantee),
+            grantee_sql(grantee=self.grantee),
         )
 
     def revoke_statement(self, catalog: str) -> sql.Composed:
         return sql.SQL("REVOKE {} ON DATABASE {} FROM {};").format(
             sql.SQL(", ").join(_PRIVILEGE_SQL[p] for p in sorted(self.privileges)),
             sql.Identifier(catalog),
-            grantee_sql(self.grantee),
+            grantee_sql(grantee=self.grantee),
         )
 
 
@@ -65,11 +65,11 @@ class Catalog:
     Field metadata names the matching column in pg_database; see postgres_columns().
     """
 
-    name: str = field(metadata=column("datname"))  # the name after CREATE DATABASE
+    name: str = field(metadata=column(name="datname"))  # the name after CREATE DATABASE
     # OWNER in CREATE DATABASE. None = the role running the statement.
-    owner: RoleName | None = field(default=None, metadata=column("datdba"))
+    owner: RoleName | None = field(default=None, metadata=column(name="datdba"))
     # ENCODING in CREATE DATABASE, such as UTF8. None = taken from the template.
-    encoding: str | None = field(default=None, metadata=column("encoding"))
+    encoding: str | None = field(default=None, metadata=column(name="encoding"))
     # TEMPLATE in CREATE DATABASE: the catalog this one is copied from.
     # None = template1.
     template: str | None = None
@@ -77,25 +77,29 @@ class Catalog:
     unlimited_connections: bool = True
     # CONNECTION LIMIT n: how many connections the catalog accepts at once.
     connection_limit: NonNegativeInt | None = field(
-        default=None, metadata=column("datconnlimit")
+        default=None, metadata=column(name="datconnlimit")
     )
     # ALLOW_CONNECTIONS: when false, nobody can connect to the catalog.
-    allow_connections: bool = field(default=True, metadata=column("datallowconn"))
+    allow_connections: bool = field(default=True, metadata=column(name="datallowconn"))
     # IS_TEMPLATE: any role with CREATEDB may copy the catalog.
-    is_template: bool = field(default=False, metadata=column("datistemplate"))
+    is_template: bool = field(default=False, metadata=column(name="datistemplate"))
     # GRANT ... ON DATABASE
-    grants: tuple[CatalogGrant, ...] = field(default=(), metadata=column("datacl"))
+    grants: tuple[CatalogGrant, ...] = field(default=(), metadata=column(name="datacl"))
     # The schemas in the catalog that privileges are declared for, with CREATE SCHEMA
     # for one that is missing. Their statements run while connected to this catalog.
     schemas: tuple[Schema, ...] = ()
     comment: str | None = None  # COMMENT ON DATABASE
 
     def __post_init__(self) -> None:
-        require_unique_names("schema", (schema.name for schema in self.schemas))
-        postgres_connection_limit(self.unlimited_connections, self.connection_limit)
-        require_declared_grantees(grant.grantee for grant in self.grants)
+        require_unique_names(
+            kind="schema", names=(schema.name for schema in self.schemas)
+        )
+        postgres_connection_limit(
+            unlimited=self.unlimited_connections, limit=self.connection_limit
+        )
+        require_declared_grantees(grantees=(grant.grantee for grant in self.grants))
         if self.owner is not None:
-            require_role_name(self.owner)
+            require_role_name(name=self.owner)
 
     def require_no_public_grant(self) -> None:
         if any(grant.public for grant in self.grants):
@@ -113,7 +117,7 @@ class Catalog:
             )
 
     def grant_catalog_statements(self) -> list[sql.Composed]:
-        return [grant.grant_statement(self.name) for grant in self.grants]
+        return [grant.grant_statement(catalog=self.name) for grant in self.grants]
 
     def grant_schema_statements(self) -> list[sql.Composed]:
         """Every schema in schemas must exist when these run."""
@@ -130,22 +134,22 @@ class Catalog:
             return sql.SQL(template).format(sql.Literal(value))
 
         connection_limit = postgres_connection_limit(
-            self.unlimited_connections, self.connection_limit
+            unlimited=self.unlimited_connections, limit=self.connection_limit
         )
         options: list[sql.Composable] = []
         if self.owner is not None:
             options.append(sql.SQL("OWNER = {}").format(sql.Identifier(self.owner)))
         if self.encoding is not None:
-            options.append(option("ENCODING = {}", self.encoding))
+            options.append(option(template="ENCODING = {}", value=self.encoding))
         if self.template is not None:
             template = sql.Identifier(self.template)
             options.append(sql.SQL("TEMPLATE = {}").format(template))
         options += [
             sql.SQL("CONNECTION LIMIT = {}").format(
-                connection_limit_sql(connection_limit)
+                connection_limit_sql(limit=connection_limit)
             ),
-            option("ALLOW_CONNECTIONS = {}", self.allow_connections),
-            option("IS_TEMPLATE = {}", self.is_template),
+            option(template="ALLOW_CONNECTIONS = {}", value=self.allow_connections),
+            option(template="IS_TEMPLATE = {}", value=self.is_template),
         ]
 
         identifier = sql.Identifier(self.name)
@@ -182,10 +186,13 @@ class Catalog:
         return [
             statement
             for schema in self.schemas
-            for statement in schema.create_statements(if_not_exists)
+            for statement in schema.create_statements(if_not_exists=if_not_exists)
         ]
 
     def drop_schema_statements(
         self, if_exists: bool = False, cascade: bool = False
     ) -> list[sql.Composed]:
-        return [schema.drop_statement(if_exists, cascade) for schema in self.schemas]
+        return [
+            schema.drop_statement(if_exists=if_exists, cascade=cascade)
+            for schema in self.schemas
+        ]

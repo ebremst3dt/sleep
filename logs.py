@@ -5,8 +5,8 @@ import logging
 import sys
 from config import Config
 
-# %(name)s is the module, such as reconcile.planning.plan, and %(filename)s:%(lineno)d the
-# line in it that the message comes from.
+# %(name)s is the module, such as reconciling.planning.plan, and
+# %(filename)s:%(lineno)d the line in it that the message comes from.
 # Every line starts with the time, to the second: see timestamp.
 DATE_FORMAT = "%Y%m%d %H:%M:%S"
 LOG_FORMAT = "%(levelname)s %(name)s %(filename)s:%(lineno)d: %(message)s"
@@ -37,7 +37,7 @@ def timestamp(moment: datetime, colour: bool) -> str:
     """What every row starts with, such as [20261209 10:15:02]. Light blue with colour,
     which is only for a terminal."""
     text = f"[{moment:{DATE_FORMAT}}]"
-    return coloured(text, Colour.LIGHT_BLUE) if colour else text
+    return coloured(text=text, colour=Colour.LIGHT_BLUE) if colour else text
 
 
 class _ColouredOnTerminal(logging.Formatter):
@@ -49,10 +49,10 @@ class _ColouredOnTerminal(logging.Formatter):
         colour = sys.stderr.isatty()
         line = super().format(record)
         if colour and getattr(record, "orphaned", False):
-            line = coloured(line, Colour.PINK)
+            line = coloured(text=line, colour=Colour.PINK)
         elif colour and record.levelno == logging.WARNING:
-            line = coloured(line, Colour.YELLOW)
-        return f"{timestamp(datetime.fromtimestamp(record.created), colour)} {line}"
+            line = coloured(text=line, colour=Colour.YELLOW)
+        return f"{timestamp(moment=datetime.fromtimestamp(record.created), colour=colour)} {line}"
 
 
 def setup_logging(config: Config) -> None:
@@ -61,13 +61,13 @@ def setup_logging(config: Config) -> None:
     the timestamp is light blue, a warning is yellow and an orphaned role is pink. Call
     it once, when the program starts."""
     handler = logging.StreamHandler(sys.stderr)
-    handler.setFormatter(_ColouredOnTerminal(LOG_FORMAT))
+    handler.setFormatter(_ColouredOnTerminal(fmt=LOG_FORMAT))
     logging.basicConfig(
         level=logging.DEBUG if config.debug else logging.INFO, handlers=[handler]
     )
     if config.debug_read:
-        logging.getLogger("reconcile.reading").setLevel(logging.DEBUG)
+        logging.getLogger("reconciling.reading").setLevel(logging.DEBUG)
     if config.debug_plan:
-        logging.getLogger("reconcile.planning").setLevel(logging.DEBUG)
+        logging.getLogger("reconciling.planning").setLevel(logging.DEBUG)
     if config.debug_apply:
-        logging.getLogger("reconcile.apply").setLevel(logging.DEBUG)
+        logging.getLogger("reconciling.apply").setLevel(logging.DEBUG)

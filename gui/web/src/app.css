@@ -1,0 +1,237 @@
+/* The same look as PomeGrant and the same family as Explorer (blue) and Monitor
+   (green): here page, text and accent are all red, so a glance says which app it is.
+   Warnings are orange, to stand apart from the red that only means "this app". */
+:root {
+	--bg: #1c0b0e;
+	--bg-elev: #281216;
+	--bg-elev-2: #371a1f;
+	--gold: #ffc83d;
+	--border: rgba(243, 227, 224, 0.15);
+	--border-strong: rgba(243, 227, 224, 0.28);
+	--text: #f3e3e0;
+	--text-dim: #cfa9a7;
+	--text-faint: #a07c7b;
+	--accent: #f2939a;
+	--primary: #a32a3a;
+	--primary-hover: #b93446;
+	--warn: #ffb454;
+	--warn-bg: #33220e;
+	--ok: #9ccfa8;
+	--radius: 8px;
+	/* how high the panes under each tab are: room for 15 roles */
+	--pane: 36.25rem;
+	--mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+	--sans: 'Familjen Grotesk Variable', 'Familjen Grotesk', system-ui, sans-serif;
+	color-scheme: dark;
+}
+:root[data-theme='light'] {
+	--bg: #f7eeec;
+	--bg-elev: #fdf9f8;
+	--bg-elev-2: #eeddda;
+	--gold: #946200;
+	--border: rgba(58, 18, 24, 0.15);
+	--border-strong: rgba(58, 18, 24, 0.3);
+	--text: #3a1218;
+	--text-dim: #75494d;
+	--text-faint: #8a6365;
+	--accent: #9c2233;
+	--primary: #9c2233;
+	--primary-hover: #7f1927;
+	--warn: #8f4a00;
+	--warn-bg: #fbe9cf;
+	--ok: #24683a;
+	color-scheme: light;
+}
+
+* {
+	box-sizing: border-box;
+}
+body {
+	margin: 0;
+	background: var(--bg);
+	color: var(--text);
+	font-family: var(--sans);
+	font-size: 15px;
+	line-height: 1.5;
+}
+a {
+	color: var(--accent);
+	text-decoration: none;
+}
+a:hover {
+	text-decoration: underline;
+}
+h1 {
+	font-size: 1.4rem;
+	font-weight: 600;
+	line-height: 1.25;
+	margin: 0;
+}
+h2 {
+	font-size: 0.8rem;
+	font-weight: 600;
+	margin: 0 0 0.5rem;
+	color: var(--text-dim);
+	text-transform: uppercase;
+	letter-spacing: 0.04em;
+}
+code,
+.mono {
+	font-family: var(--mono);
+	font-size: 0.85rem;
+}
+:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: 2px;
+}
+
+button,
+.button {
+	display: inline-block;
+	font-family: inherit;
+	font-size: 0.85rem;
+	line-height: 1.5;
+	background: var(--bg-elev-2);
+	color: var(--text);
+	border: 1px solid var(--border-strong);
+	border-radius: 6px;
+	padding: 0.4rem 0.75rem;
+	cursor: pointer;
+}
+button:hover:not(:disabled),
+.button:hover {
+	border-color: var(--accent);
+	text-decoration: none;
+}
+button:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+button.primary,
+.button.primary {
+	background: var(--primary);
+	border-color: var(--primary);
+	color: #fff;
+}
+button.primary:hover:not(:disabled),
+.button.primary:hover {
+	background: var(--primary-hover);
+}
+button.danger {
+	background: transparent;
+	border-color: var(--warn);
+	color: var(--warn);
+}
+
+input:not([type='checkbox'], [type='radio']),
+textarea,
+select {
+	font-family: inherit;
+	font-size: 0.85rem;
+	background: var(--bg);
+	color: var(--text);
+	border: 1px solid var(--border-strong);
+	border-radius: 6px;
+	padding: 0.4rem 0.55rem;
+}
+input[type='checkbox'],
+input[type='radio'] {
+	accent-color: var(--primary);
+}
+textarea {
+	resize: vertical;
+}
+input::placeholder {
+	color: var(--text-faint);
+	opacity: 1;
+}
+input:disabled,
+select:disabled {
+	opacity: 0.45;
+}
+
+.card {
+	background: var(--bg-elev);
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+	padding: 1rem 1.15rem;
+}
+.muted {
+	color: var(--text-dim);
+}
+.small {
+	font-size: 0.8rem;
+}
+.badge {
+	font-size: 0.7rem;
+	font-weight: 600;
+	padding: 0.05rem 0.45rem;
+	border-radius: 999px;
+	border: 1px solid var(--border-strong);
+	color: var(--text-dim);
+	white-space: nowrap;
+}
+.notice {
+	border-radius: 6px;
+	padding: 0.55rem 0.75rem;
+	font-size: 0.85rem;
+	border: 1px solid var(--border-strong);
+	background: var(--bg-elev-2);
+}
+.notice.warn {
+	color: var(--warn);
+	border-color: var(--warn);
+	background: var(--warn-bg);
+}
+.notice.ok {
+	color: var(--ok);
+	border-color: var(--ok);
+}
+.switch {
+	display: flex;
+	border: 1px solid var(--border-strong);
+	border-radius: 6px;
+	overflow: hidden;
+}
+@media (max-width: 480px) {
+	.switch {
+		flex-wrap: wrap;
+	}
+}
+.switch button {
+	border: 0;
+	border-radius: 0;
+	background: transparent;
+	padding: 0.35rem 0.9rem;
+	font-size: 0.85rem;
+	color: var(--text);
+}
+.switch button:hover {
+	text-decoration: none;
+	background: var(--bg-elev-2);
+}
+.switch button.on {
+	background: var(--primary);
+	color: #fff;
+}
+/* The one pane of a tab. What does not fit scrolls in it. */
+.pane {
+	min-height: var(--pane);
+	overflow-x: auto;
+}
+@media (min-width: 761px) {
+	.pane {
+		height: var(--pane);
+		overflow: auto;
+		scrollbar-width: thin;
+		scrollbar-color: var(--border-strong) transparent;
+	}
+}
+
+/* The * of a role that can log in. */
+.login-star {
+	color: var(--gold);
+	font-size: 1.3em;
+	font-weight: 800;
+	line-height: 0;
+}

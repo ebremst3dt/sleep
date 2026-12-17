@@ -54,6 +54,8 @@ CREATE TABLE IF NOT EXISTS {schema}.membership (
     FOREIGN KEY (cluster, member) REFERENCES {schema}.role ON DELETE CASCADE,
     FOREIGN KEY (cluster, parent) REFERENCES {schema}.role ON DELETE CASCADE
 );
+-- Role.member_until. NULL = it has no end date. Added later than the table.
+ALTER TABLE {schema}.membership ADD COLUMN IF NOT EXISTS valid_until timestamptz;
 
 -- Cluster.membership_admins: admin may decide who is a member of role.
 CREATE TABLE IF NOT EXISTS {schema}.membership_admin (
@@ -104,7 +106,7 @@ CREATE TABLE IF NOT EXISTS {schema}.privilege_grant (
     catalog text NOT NULL,
     -- NULL = the grant is on the catalog itself.
     schema text,
-    -- reconcile.change.TargetKind
+    -- reconciling.change.TargetKind
     target text NOT NULL CHECK (target IN ('catalog', 'schema', 'tables', 'sequences')),
     -- NULL = PUBLIC.
     grantee text,
@@ -139,7 +141,7 @@ CREATE TABLE IF NOT EXISTS {schema}.run (
     outcome text NOT NULL CHECK (outcome IN ('applied', 'previewed', 'failed')),
     -- Why it failed. NULL = it did not.
     error text,
-    -- reconcile.planning.summary.PlanSummary as JSON. NULL = it failed before
+    -- reconciling.planning.summary.PlanSummary as JSON. NULL = it failed before
     -- there was a plan.
     plan jsonb,
     CHECK ((outcome = 'failed') = (error IS NOT NULL))

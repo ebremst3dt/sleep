@@ -16,11 +16,11 @@
 
 | Role | Example name | Can log in |
 | --- | --- | --- |
-| Person | `zzz_dev_human_alice` | yes |
-| Service account | `zzz_dev_serviceacc_pipeline` | yes |
-| Team | `zzz_dev_analyst` | no |
-| Read role of a schema | `zzz_dev_warehouse_finance_read` | no |
-| Write role of a schema | `zzz_dev_warehouse_finance_write` | no |
-| Create role of a catalog | `zzz_dev_warehouse_create` | no |
+| Person | `slp_local_dev_human_alice` | yes |
+| Service account | `slp_local_dev_serviceacc_pipeline` | yes |
+| Team | `slp_local_dev_analyst` | no |
+| Read role of a schema | `slp_local_dev_warehouse_finance_read` | no |
+| Write role of a schema | `slp_local_dev_warehouse_finance_write` | no |
+| Create role of a catalog | `slp_local_dev_warehouse_create` | no |
 
 See [How roles inherit from each other](roles.md).

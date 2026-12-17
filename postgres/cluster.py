@@ -5,9 +5,9 @@ import psycopg
 from psycopg import sql
 from config import Config
 from postgres.catalog import Catalog
-from postgres.role import Role, RoleName, require_role_name
+from postgres.role import Role, RoleName, effective_roles, require_role_name
 from role_names import RoleNames
-from validation import require_unique_names
+from validation import LONGEST_CLUSTER, require_name_part, require_unique_names
 
 
 @dataclass(frozen=True)
@@ -19,6 +19,9 @@ class Cluster:
     already running and reachable through the connection.
     """
 
+    # No PostgreSQL equivalent: the app's own name for the cluster. Part of the name of
+    # every role in it: see role_names.RoleNames.
+    name: str
     config: Config
     connection: psycopg.Connection
     roles: tuple[Role, ...] = ()  # pg_roles
@@ -31,8 +34,11 @@ class Cluster:
     )
 
     def __post_init__(self) -> None:
-        require_unique_names("role", (role.name for role in self.roles))
-        require_unique_names("catalog", (catalog.name for catalog in self.catalogs))
+        require_name_part(kind="cluster name", part=self.name, longest=LONGEST_CLUSTER)
+        require_unique_names(kind="role", names=(role.name for role in self.roles))
+        require_unique_names(
+            kind="catalog", names=(catalog.name for catalog in self.catalogs)
+        )
         self._require_role_names()
         self._require_configured_names()
         self._require_no_public_grant()
@@ -40,15 +46,18 @@ class Cluster:
         self._require_declared_admins()
         self._require_no_admin_with_access()
 
+    @property
+    def role_names(self) -> RoleNames:
+        return RoleNames(config=self.config, cluster=self.name)
+
     def _require_configured_names(self) -> None:
-        names = RoleNames(self.config)
         for role in self.roles:
-            names.require(role.name, role.login)
+            self.role_names.require(name=role.name, login=role.login)
 
     def _require_role_names(self) -> None:
         for role in self.roles:
             for name in (role.name, *role.member_of):
-                require_role_name(name)
+                require_role_name(name=name)
 
     def _require_no_public_grant(self) -> None:
         if self.config.allow_public:
@@ -68,14 +77,14 @@ class Cluster:
     def _require_declared_admins(self) -> None:
         for admin, administered in self.membership_admins.items():
             for name in (admin, *administered):
-                require_role_name(name)
-            self._get_role(admin)
+                require_role_name(name=name)
+            self._get_role(name=admin)
 
     def _require_no_admin_with_access(self) -> None:
         """Also covers a role that is directly a member of a role it is an admin
         of."""
         for admin, administered in self.membership_admins.items():
-            both = sorted(self.effective_roles(admin) & set(administered))
+            both = sorted(self.effective_roles(role=admin) & set(administered))
             if not both:
                 continue
             raise ValueError(
@@ -84,19 +93,11 @@ class Cluster:
             )
 
     def effective_roles(self, role: RoleName) -> frozenset[RoleName]:
-        """The role itself and every role it is a member of, directly or through
-        other roles. Its privileges are those of all of them added together."""
-        self._get_role(role)
-        by_name = {each.name: each for each in self.roles}
-        found: set[RoleName] = set()
-        pending = [role]
-        while pending:
-            current = pending.pop()
-            if current not in found:
-                found.add(current)
-                if current in by_name:
-                    pending += by_name[current].member_of
-        return frozenset(found)
+        """See postgres.role.effective_roles."""
+        self._get_role(name=role)
+        return effective_roles(
+            name=role, roles={each.name: each for each in self.roles}
+        )
 
     def grant_membership_statement(
         self, granter: RoleName, member: RoleName, role: RoleName
@@ -108,8 +109,8 @@ class Cluster:
         Refused when the granter would get the role's access out of it: granting to
         itself or to a role it is a member of.
         """
-        self._require_admin(granter, role)
-        if member in self.effective_roles(granter):
+        self._require_admin(granter=granter, role=role)
+        if member in self.effective_roles(role=granter):
             raise ValueError(
                 f"role {granter!r} cannot grant {role!r} to {member!r}: "
                 "it would get the access itself"
@@ -121,13 +122,13 @@ class Cluster:
     def revoke_membership_statement(
         self, granter: RoleName, member: RoleName, role: RoleName
     ) -> sql.Composed:
-        self._require_admin(granter, role)
+        self._require_admin(granter=granter, role=role)
         return sql.SQL("REVOKE {} FROM {};").format(
             sql.Identifier(role), sql.Identifier(member)
         )
 
     def _require_admin(self, granter: RoleName, role: RoleName) -> None:
-        self._get_role(granter)
+        self._get_role(name=granter)
         if role not in self.membership_admins.get(granter, ()):
             raise ValueError(f"role {granter!r} is not an admin of {role!r}")
 
@@ -170,6 +171,6 @@ class Cluster:
     ) -> list[sql.Composed]:
         """Run these on an autocommit connection to a catalog not being dropped."""
         return [
-            catalog.drop_catalog_statement(if_exists, force)
+            catalog.drop_catalog_statement(if_exists=if_exists, force=force)
             for catalog in self.catalogs
         ]

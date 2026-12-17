@@ -1,13 +1,13 @@
 # Reconcile
 
 Reconciling makes the cluster match what is declared. The code is in
-[reconcile/](../reconcile/).
+[reconciling/](../reconciling/).
 
 ```python
-state = read_cluster_state(config, connection)
-plan = Plan.make(cluster, state)
+state = read_cluster_state(names=cluster.role_names, connection=connection)
+plan = Plan.make(cluster=cluster, state=state)
 print(plan)
-apply_plan(plan, connection)
+apply_plan(plan=plan, connection=connection)
 ```
 
 | Step | Needs a Postgres connection | What happens | Where |
@@ -22,22 +22,22 @@ apply_plan(plan, connection)
 
 `postgres_version` in the [config](../README.md#configuration) picks the set of read
 queries. `read_cluster_state` refuses a cluster of any other version. Each supported
-version has a file in [reconcile/reading/](../reconcile/reading/), listed in
-[versions.py](../reconcile/reading/versions.py). Only 18 is supported.
+version has a file in [reconciling/reading/](../reconciling/reading/), listed in
+[postgres_versions.py](../reconciling/reading/postgres_versions.py). Only 18 is supported.
 
 ## What a plan contains
 
 ```text
 Cluster db.example.com:5432
-  + create role zzz_dev_human_bob, a member of zzz_dev_warehouse_finance_write
-  ~ alter role zzz_dev_human_alice: connection limit, valid until
-  + add zzz_dev_human_alice to zzz_dev_analyst
-  - remove zzz_dev_human_alice from zzz_dev_warehouse_finance_write
-  - drop role zzz_dev_leftover
+  + create role slp_local_dev_human_bob, a member of slp_local_dev_warehouse_finance_write
+  ~ alter role slp_local_dev_human_alice: connection limit, valid until
+  + add slp_local_dev_human_alice to slp_local_dev_analyst
+  - remove slp_local_dev_human_alice from slp_local_dev_warehouse_finance_write
+  - drop role slp_local_dev_leftover
 
   Catalog warehouse
-    + grant SELECT on all tables in schema finance to zzz_dev_warehouse_finance_read
-    - revoke TRUNCATE on all tables in schema finance from zzz_dev_warehouse_finance_read
+    + grant SELECT on all tables in schema finance to slp_local_dev_warehouse_finance_read
+    - revoke TRUNCATE on all tables in schema finance from slp_local_dev_warehouse_finance_read
     Warning: schema marts does not exist yet, so its grants were not planned
 ```
 
@@ -56,7 +56,7 @@ removals last, so the cluster's removals run after the catalog's changes;
 `plan.changes` has them in running order.
 
 A `Plan` has one field for each kind of change, in the order they run. The classes
-are in [change.py](../reconcile/change.py).
+are in [change.py](../reconciling/change.py).
 
 | Field | Class | What it holds |
 | --- | --- | --- |
@@ -81,7 +81,7 @@ that makes it. `plan.changes` is all of them in running order.
 
 | Declared | Compared with | Added when missing | Removed when not declared |
 | --- | --- | --- | --- |
-| Roles | `pg_roles` | Created | Dropped, if the name starts with the role prefix and the environment |
+| Roles | `pg_roles` | Created | Dropped, if the name starts with the cluster's [prefix](roles.md#names) |
 | Role attributes, connection limit, valid until | `pg_roles` | Altered | Altered |
 | Password | Not compared | Set again on every run | Left as it is |
 | Comment, with `compare_role_comments` | `shobj_description` | Set | Left as it is |
@@ -93,13 +93,20 @@ that makes it. `plan.changes` is all of them in running order.
 | Privileges on all tables and sequences in a schema | `relacl` of each | Granted, when any table lacks one | Revoked |
 | Privileges on tables and sequences created later | `pg_default_acl` | Granted | Revoked |
 
+## Memberships that end
+
+A membership has an end date, in `member_until` of its `Role`. PostgreSQL has no
+such thing: once the date has passed, a plan treats the membership as one that is not
+declared. The next plan that is applied revokes it, so it can last one pulse interval
+longer than its date. When applying is off for the cluster, it is never revoked.
+
 ## What a plan leaves alone
 
-- Roles whose name does not start with the role prefix and the environment, such as
-  those of another environment, and the memberships and privileges they hold. They
+- Roles whose name does not start with the cluster's [prefix](roles.md#names), such as
+  those of another platform or environment, and the memberships and privileges they hold. They
   are not read, apart from their names.
-- Roles whose name starts with the role prefix and the environment but breaks the
-  rule for declared names, such as `zzz_dev_Data-Team`. This library would not
+- Roles whose name starts with that prefix but breaks the
+  rule for declared names, such as `slp_local_dev_Data-Team`. This library would not
   have made them, so they are not dropped and keep what they hold. Reading the
   cluster logs a warning for each.
 - PUBLIC: it is granted to when that is declared, and never revoked from.
@@ -164,10 +171,10 @@ owns:
 - Each is logged at `WARNING`, also pink on a terminal.
 
 ```text
-  ! lock role zzz_dev_human_contractor
+  ! lock role slp_local_dev_human_contractor
       sequence raw.imports_id_seq
       table raw.imports
-  - remove zzz_dev_human_contractor from zzz_dev_warehouse_raw_read
+  - remove slp_local_dev_human_contractor from slp_local_dev_warehouse_raw_read
 ```
 
 What it owns in the connected catalog is listed object by object. What it owns in

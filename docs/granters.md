@@ -1,19 +1,23 @@
 # Granters
 
+This is about rolekeeper itself. The web app has [granters of its own](gui.md#granters), which are
+not in the store: rolekeeper's API does not return `membership_admins`.
+
 In the [role diagram](roles.md), a dotted arrow is an entry in the cluster's
 `membership_admins`: the role may decide who is a member of the role it points at,
 but gets none of its access.
 
 ```python
 Cluster(
-    roles=(Role(NAMES.human("dana"), login=True), ...),
+    ...,
+    roles=(Role(name=NAMES.human(name="dana"), login=True), ...),
     membership_admins={
-        NAMES.human("dana"): (read("finance"), write("finance")),
+        NAMES.human(name="dana"): (read(schema="finance"), write(schema="finance")),
     },
 )
 ```
 
-So `zzz_dev_human_dana` decides who reads and writes finance, cannot read it, and has no
+So `slp_local_dev_human_dana` decides who reads and writes finance, cannot read it, and has no
 say over any other role.
 
 This is not granted in PostgreSQL, where a role that can add members can always add
@@ -21,9 +25,13 @@ itself. The granter asks the application, the application checks the request, an
 the application's own account runs the statement:
 
 ```python
-granter, alice = NAMES.human("dana"), NAMES.human("alice")
-cluster.grant_membership_statement(granter, alice, read("finance"))
-cluster.revoke_membership_statement(granter, alice, read("finance"))
+granter, alice = NAMES.human(name="dana"), NAMES.human(name="alice")
+cluster.grant_membership_statement(
+    granter=granter, member=alice, role=read(schema="finance")
+)
+cluster.revoke_membership_statement(
+    granter=granter, member=alice, role=read(schema="finance")
+)
 ```
 
 Both refuse a granter that is not an admin of the role. Granting is also refused

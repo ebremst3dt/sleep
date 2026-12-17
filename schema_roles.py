@@ -33,20 +33,32 @@ from role_names import RoleNames, RoleType
 
 
 def catalog_create_role(names: RoleNames, catalog: str) -> Role:
-    return Role(name=names.catalog_create(catalog))
+    return Role(name=names.catalog_create(catalog=catalog))
 
 
 def catalog_create_grant(names: RoleNames, catalog: str) -> CatalogGrant:
     return CatalogGrant(
-        frozenset({CatalogPrivilege.CREATE}),
-        grantee=names.catalog_create(catalog),
+        privileges=frozenset({CatalogPrivilege.CREATE}),
+        grantee=names.catalog_create(catalog=catalog),
     )
 
 
 def schema_roles(names: RoleNames, catalog: str, schema: str) -> tuple[Role, Role]:
-    read = names.schema(catalog, schema, RoleType.READ)
-    write = names.schema(catalog, schema, RoleType.WRITE)
+    read = names.schema(catalog=catalog, schema=schema, role_type=RoleType.READ)
+    write = names.schema(catalog=catalog, schema=schema, role_type=RoleType.WRITE)
     return (Role(name=read), Role(name=write, member_of=(read,)))
+
+
+def without_end(role: Role) -> list[RoleName]:
+    """What the role is a member of with no end date, which the store does not save:
+    every membership ends. Only a schema's write role is always in its read role."""
+    write, read = f"_{RoleType.WRITE}", f"_{RoleType.READ}"
+    always = role.name.removesuffix(write) + read if role.name.endswith(write) else None
+    return [
+        parent
+        for parent in role.member_of
+        if role.member_until.get(parent) is None and parent != always
+    ]
 
 
 def read_write_schema(
@@ -62,8 +74,8 @@ def read_write_schema(
 
     With public_read, every role that can connect to the catalog can read the
     schema, now and in future, and that cannot be taken back from one role alone."""
-    read = names.schema(catalog, schema, RoleType.READ)
-    write = names.schema(catalog, schema, RoleType.WRITE)
+    read = names.schema(catalog=catalog, schema=schema, role_type=RoleType.READ)
+    write = names.schema(catalog=catalog, schema=schema, role_type=RoleType.WRITE)
     usage = frozenset({SchemaPrivilege.USAGE})
     select = frozenset({TablePrivilege.SELECT})
     table_write = {TablePrivilege.INSERT, TablePrivilege.UPDATE, TablePrivilege.DELETE}
@@ -73,13 +85,13 @@ def read_write_schema(
         owner=owner,
         table_creators=tuple(table_creators),
         grants=(
-            SchemaGrant(usage, grantee=read),
-            *((SchemaGrant(usage, public=True),) if public_read else ()),
+            SchemaGrant(privileges=usage, grantee=read),
+            *((SchemaGrant(privileges=usage, public=True),) if public_read else ()),
         ),
         table_grants=(
-            TableGrant(select, grantee=read),
-            *((TableGrant(select, public=True),) if public_read else ()),
-            TableGrant(frozenset(table_write), grantee=write),
+            TableGrant(privileges=select, grantee=read),
+            *((TableGrant(privileges=select, public=True),) if public_read else ()),
+            TableGrant(privileges=frozenset(table_write), grantee=write),
         ),
-        sequence_grants=(SequenceGrant(sequence_usage, grantee=write),),
+        sequence_grants=(SequenceGrant(privileges=sequence_usage, grantee=write),),
     )

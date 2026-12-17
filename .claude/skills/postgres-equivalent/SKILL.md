@@ -1,6 +1,6 @@
 ---
 name: postgres-equivalent
-description: In this project every concept (class, enum, enum member, dataclass field, type alias) carries a comment that names its PostgreSQL equivalent, or says that it has none. Use whenever adding or editing a class, enum, field or type alias here, and when reviewing code in this project.
+description: In this project, outside gui/, every concept (class, enum, enum member, dataclass field, type alias) carries a comment that names its PostgreSQL equivalent, or says that it has none. Use whenever adding or editing a class, enum, field or type alias here, and when reviewing code in this project.
 ---
 
 # Every concept names its PostgreSQL equivalent
@@ -9,6 +9,13 @@ This library describes PostgreSQL objects in Python. A reader must be able to se
 the place a concept is defined, what it is in PostgreSQL. Erik asked for this on
 2026-12-09: "every concept here needs to have a comment explaining its postgres
 equivalent".
+
+## Not in gui/
+
+The backend of PomeGrant, `gui/server`, is an application and describes no PostgreSQL
+objects, so almost nothing in it has an equivalent. Erik said on 2026-12-16 that it does
+not need to say so. Do not write "No PostgreSQL equivalent" there. Its classes follow only
+the `docstrings` skill.
 
 ## What counts as a concept
 

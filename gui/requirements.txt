@@ -1,0 +1,7 @@
+# plenv is not on PyPI. This index has it, and everything on PyPI too.
+--index-url https://artifactory.kim.karolinska.se/artifactory/api/pypi/pypi/simple
+fastapi==0.136.3
+plenv==1.0.0
+psycopg[binary]==3.3.3
+PyJWT[crypto]==2.13.0
+uvicorn==0.47.0

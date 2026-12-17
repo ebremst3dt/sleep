@@ -6,7 +6,7 @@ import psycopg
 from psycopg.types.json import Jsonb
 from pydantic import TypeAdapter
 from config import Config
-from reconcile.planning.summary import PlanSummary
+from reconciling.planning.summary import PlanSummary
 from store.declaration import in_schema
 
 _PLAN_JSON = TypeAdapter(PlanSummary)
@@ -54,8 +54,8 @@ def due_clusters(store_connection: psycopg.Connection, config: Config) -> list[s
     least their pulse_minutes ago, or that never had one."""
     rows = store_connection.execute(
         in_schema(
-            config,
-            """
+            config=config,
+            query="""
             SELECT name
             FROM {schema}.cluster AS cluster
             WHERE platform = %s
@@ -81,8 +81,8 @@ def start_pulse(
     """The new pulse, which is not finished. Does not commit."""
     row = store_connection.execute(
         in_schema(
-            config,
-            "INSERT INTO {schema}.pulse (cluster) VALUES (%s) "
+            config=config,
+            query="INSERT INTO {schema}.pulse (cluster) VALUES (%s) "
             "RETURNING id, cluster, started_at, finished_at",
         ),
         (cluster,),
@@ -98,8 +98,8 @@ def finish_pulse(
     """The pulse with the time it finished, which is now. Does not commit."""
     row = store_connection.execute(
         in_schema(
-            config,
-            "UPDATE {schema}.pulse SET finished_at = clock_timestamp() WHERE id = %s "
+            config=config,
+            query="UPDATE {schema}.pulse SET finished_at = clock_timestamp() WHERE id = %s "
             "RETURNING id, cluster, started_at, finished_at",
         ),
         (pulse.id,),
@@ -125,8 +125,8 @@ def record_run(
     )
     store_connection.execute(
         in_schema(
-            config,
-            """
+            config=config,
+            query="""
             INSERT INTO {schema}.run (
                 pulse, catalog, started_at, finished_at, outcome, error, plan
             )
@@ -147,8 +147,8 @@ def pulses(
     given."""
     rows = store_connection.execute(
         in_schema(
-            config,
-            """
+            config=config,
+            query="""
             SELECT pulse.id, pulse.cluster, pulse.started_at, pulse.finished_at
             FROM {schema}.pulse AS pulse
             JOIN {schema}.cluster AS cluster ON cluster.name = pulse.cluster
@@ -160,7 +160,7 @@ def pulses(
         (config.platform_name, cluster, cluster, limit),
     )
     return [
-        Pulse(id, of_cluster, started_at, finished_at)
+        Pulse(id=id, cluster=of_cluster, started_at=started_at, finished_at=finished_at)
         for id, of_cluster, started_at, finished_at in rows
     ]
 
@@ -176,8 +176,8 @@ def runs(
     pulse, when given."""
     rows = store_connection.execute(
         in_schema(
-            config,
-            """
+            config=config,
+            query="""
             SELECT
                 run.id, run.pulse, pulse.cluster, run.catalog, run.started_at,
                 run.finished_at, run.outcome, run.error, run.plan
@@ -201,7 +201,7 @@ def runs(
             catalog=catalog,
             started_at=started_at,
             finished_at=finished_at,
-            outcome=RunOutcome(outcome),
+            outcome=RunOutcome(value=outcome),
             error=error,
             plan=None if plan is None else _PLAN_JSON.validate_python(plan),
         )

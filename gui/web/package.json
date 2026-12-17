@@ -1,0 +1,24 @@
+{
+  "name": "pomegrant",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "check": "svelte-check --fail-on-warnings",
+    "types": "cd ../.. && POME_DEV_LOGIN=true POME_OIDC_ISSUER= python -c 'import json; from gui.server.app import app; print(json.dumps(app.openapi()))' > gui/web/openapi.json && cd gui/web && openapi-typescript openapi.json -o src/lib/schema.ts && rm openapi.json"
+  },
+  "dependencies": {
+    "@fontsource-variable/familjen-grotesk": "^5.3.1",
+    "@fontsource/jetbrains-mono": "^5.3.1",
+    "oidc-client-ts": "^3.5.0",
+    "svelte": "^5.61.1"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^7.3.3",
+    "openapi-typescript": "^7.13.0",
+    "svelte-check": "^4.8.1",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.4"
+  }
+}

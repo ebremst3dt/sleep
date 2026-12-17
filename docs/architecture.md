@@ -62,7 +62,7 @@ flowchart LR
     subgraph for_rolekeeper ["Only rolekeeper"]
         r_store["<b>Its own tables</b><br/><b>PGHOST, PGDATABASE, PGUSER</b><br/><b>PGPASSWORD or PGPASSFILE</b><br/>PGPORT, PGSSLMODE<br/>RK_STORE_SCHEMA"]
         r_clusters["<b>What it manages</b><br/><b>RK_CLUSTERS_FILE</b><br/>RK_PLATFORM_NAME, or _FILE<br/>RK_POSTGRES_VERSION"]
-        r_reconcile["<b>How it reconciles</b><br/>RK_RECONCILE_MINUTES<br/>RK_CREATE_SCHEMAS<br/>RK_ALLOW_PUBLIC<br/>RK_COMPARE_ROLE_COMMENTS<br/>RK_COMPARE_ROLE_SETTINGS"]
+        r_reconcile["<b>How it reconciles</b><br/>RK_RECONCILE_MINUTES<br/>RK_ALLOW_PUBLIC<br/>RK_COMPARE_ROLE_COMMENTS<br/>RK_COMPARE_ROLE_SETTINGS"]
         r_log["<b>Logging</b><br/>RK_DEBUG<br/>RK_DEBUG_READ, _PLAN, _APPLY"]
     end
 

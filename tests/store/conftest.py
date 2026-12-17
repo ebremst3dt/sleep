@@ -86,5 +86,4 @@ def port(postgres_port: int, monkeypatch: pytest.MonkeyPatch) -> int:
     monkeypatch.setenv("PGUSER", "postgres")
     monkeypatch.setenv("PGDATABASE", STORE_CATALOG)
     monkeypatch.setenv("RK_PLATFORM_NAME", CONFIG.platform_name)
-    monkeypatch.setenv("RK_CREATE_SCHEMAS", "true")
     return postgres_port

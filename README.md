@@ -27,7 +27,6 @@ config = Config(
     allow_public=True,
     compare_role_comments=False,
     compare_role_settings=False,
-    create_schemas=False,
     clusters_file=None,
     store_schema="zzz_store",
     reconcile_minutes=10,
@@ -49,7 +48,6 @@ config = Config(
 | `allow_public` | `RK_ALLOW_PUBLIC` | `true` | Whether anything may be [granted to PUBLIC](docs/public-schemas.md). When `false`, a public grant is refused. |
 | `compare_role_comments` | `RK_COMPARE_ROLE_COMMENTS` | `False` | Whether a [plan](docs/reconcile.md) compares the comment of a role that already exists, and sets it when it differs. When `False`, a comment is only set when the role is created. |
 | `compare_role_settings` | `RK_COMPARE_ROLE_SETTINGS` | `False` | The same as `compare_role_comments`, for a role's settings. |
-| `create_schemas` | `RK_CREATE_SCHEMAS` | `False` | Whether a [plan](docs/reconcile.md) creates a declared schema that is not in the catalog. When `False`, the schema is left for its pipeline to create, and its grants are not planned until it exists. |
 | `clusters_file` | `RK_CLUSTERS_FILE` | none | A file, such as a mounted secret, that [lists the clusters](docs/store.md#the-clusters-file) with the name and URI of each. Without it the clusters are only those that were saved in the store. |
 | `store_schema` | `RK_STORE_SCHEMA` | `zzz_store` | The schema that the tables of the [store](docs/store.md) are in. |
 | `reconcile_minutes` | `RK_RECONCILE_MINUTES` | `10` | How many minutes pass between two [reconciles](docs/api.md#reconciles) of a cluster, for a cluster that is new in the store. Each cluster then has its own. At least `5`, and at most `1440`, which is once a day. With `0` a new cluster starts with its timer off. |

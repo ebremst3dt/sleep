@@ -75,7 +75,6 @@ def reconcile_cluster(store: Store, cluster: Cluster) -> ReconcileClusterResult:
                     cluster=cluster,
                     catalog=catalog,
                     role_names=cluster_role_declaration.role_names,
-                    create_schemas=cluster_declaration.config.create_schemas,
                 )
             )
         drop_role_result = drop_undeclared_roles(
@@ -156,10 +155,11 @@ def reconcile_cluster_roles(
 
 
 def reconcile_catalog(
-    cluster: Cluster, catalog: Catalog, role_names: RoleNames, create_schemas: bool
+    cluster: Cluster, catalog: Catalog, role_names: RoleNames
 ) -> ReconcileCatalogResult:
-    """The catalog level: the schemas and privileges in one catalog. The roles must be
-    there already."""
+    """The catalog level: the privileges in one catalog, on it and on its schemas. The
+    roles must be there already. A schema that is not there yet is skipped, with a
+    warning."""
     started_at = datetime.now(UTC)
     plan_summary: PlanSummary | None = None
     error: str | None = None
@@ -170,7 +170,6 @@ def reconcile_catalog(
                 catalog=catalog,
                 catalog_state=catalog_state,
                 role_names=role_names,
-                create_schemas=create_schemas,
             )
             plan_summary = catalog_plan.summary()
             catalog_plan.apply(connection=connection)
@@ -292,7 +291,6 @@ def preview_cluster(store: Store, cluster: Cluster) -> Steps:
             cluster=cluster,
             catalog=catalog,
             role_names=cluster_role_declaration.role_names,
-            create_schemas=cluster_declaration.config.create_schemas,
         )
         for catalog in cluster_declaration.catalogs
     )
@@ -337,7 +335,7 @@ def _preview_roles(
 
 
 def _preview_catalog(
-    cluster: Cluster, catalog: Catalog, role_names: RoleNames, create_schemas: bool
+    cluster: Cluster, catalog: Catalog, role_names: RoleNames
 ) -> ReconcileCatalogResult:
     started_at = datetime.now(UTC)
     plan_summary: PlanSummary | None = None
@@ -349,7 +347,6 @@ def _preview_catalog(
                 catalog=catalog,
                 catalog_state=catalog_state,
                 role_names=role_names,
-                create_schemas=create_schemas,
             )
             plan_summary = catalog_plan.summary()
     except (psycopg.Error, RuntimeError, ValueError) as exception:

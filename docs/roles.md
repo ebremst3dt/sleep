@@ -7,15 +7,12 @@ PostgreSQL has no read or write level of its own, so every schema gets two roles
 that stand for them ([schema_roles.py](../schema_roles.py)). Give a role access to a
 schema by making it a member of one of those.
 
-By default nothing here creates a schema; it only creates roles and grants them
-privileges. Schemas and tables are created by a member of the catalog's create role,
-such as the `slp_local_dev_serviceacc_pipeline` service account, which is not a superuser
-and owns what it creates. With `create_schemas` in the
-[configuration](../README.md#configuration), a plan creates a declared schema that is
-missing, owned by the schema's declared `owner`.
-Tables created later are covered only if their creator is the schema's `owner` or is
-listed in its `table_creators`, because PostgreSQL grants on future tables per
-creating role.
+Nothing here creates a schema; it only creates roles and grants them privileges.
+Schemas and tables are created by a member of the catalog's create role, such as the
+`slp_local_dev_serviceacc_pipeline` service account, which is not a superuser and owns
+what it creates. Tables created later are covered only if their creator is the schema's
+`owner` or is listed in its `table_creators`, because PostgreSQL grants on future tables
+per creating role.
 
 The diagram shows the cluster built in [example.py](../example.py). An arrow means
 "is a member of", so access flows along the arrows: follow them from a role to see

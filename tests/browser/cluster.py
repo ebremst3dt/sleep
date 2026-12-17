@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 from collections.abc import Mapping
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 import psycopg
 from psycopg import sql
@@ -15,11 +15,8 @@ from schema_roles import (
     read_write_schema,
     schema_roles,
 )
-from tests.pome_notation.examples import CONFIG as NAMING
-from tests.pome_notation.examples import name, names
+from tests.pome_notation.examples import CONFIG, name, names
 
-# A reconcile creates the schemas too.
-CONFIG = replace(NAMING, create_schemas=True)
 CATALOG = "warehouse"
 SCHEMAS = ("raw", "marts", "finance")
 ENDS = datetime.now(UTC).replace(microsecond=0) + timedelta(days=300)
@@ -41,6 +38,16 @@ PEOPLE: dict[str, tuple[str, ...]] = {
     "human_rune": ("analyst",),
     "human_hugo": ("analyst",),
 }
+
+
+def create_schemas(dsn: str) -> None:
+    """As the pipeline, which may once a reconcile has made its role."""
+    with psycopg.connect(dsn, dbname=CATALOG) as connection:
+        connection.execute(sql.SQL("SET ROLE {}").format(sql.Identifier(PIPELINE)))
+        for schema in SCHEMAS:
+            connection.execute(
+                sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(schema))
+            )
 
 
 def _role(short: str, parents: tuple[str, ...]) -> Role:

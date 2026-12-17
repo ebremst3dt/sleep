@@ -3,7 +3,6 @@ from dataclasses import dataclass
 from postgres.catalog import Catalog
 from reconciling.change import (
     CatalogChange,
-    CreateSchema,
     GrantPrivileges,
     RevokePrivileges,
 )
@@ -21,10 +20,11 @@ from role_names import RoleNames
 
 @dataclass(frozen=True, kw_only=True)
 class CatalogPlan(Plan):
-    """No PostgreSQL equivalent: the changes to the schemas and privileges in one catalog.
+    """No PostgreSQL equivalent: the changes to the privileges in one catalog.
     It must be applied on a connection to that catalog.
 
-    It warns about a schema that does not exist yet, unless create_schemas creates it."""
+    It never creates a schema. It warns about a declared one that does not exist yet, and
+    goes on with the rest."""
 
     catalog: str  # current_database(): the catalog that every change is in
     changes: tuple[CatalogChange, ...]
@@ -35,7 +35,6 @@ class CatalogPlan(Plan):
         catalog: Catalog,
         catalog_state: CatalogState,
         role_names: RoleNames,
-        create_schemas: bool,
         remove_undeclared: bool = True,
     ) -> CatalogPlan:
         """The roles that the catalog names are taken to exist when the plan is applied:
@@ -48,11 +47,8 @@ class CatalogPlan(Plan):
                 f"the state was read in catalog {catalog_state.catalog!r}, "
                 f"not in {catalog.name!r}"
             )
-        privileges = plan_privileges(
-            catalog=catalog, catalog_state=catalog_state, create_schemas=create_schemas
-        )
+        privileges = plan_privileges(catalog=catalog, catalog_state=catalog_state)
         changes: list[CatalogChange] = [
-            *(each for each in privileges if isinstance(each, CreateSchema)),
             *(each for each in privileges if isinstance(each, GrantPrivileges)),
             *(each for each in privileges if isinstance(each, RevokePrivileges)),
         ]
@@ -63,7 +59,7 @@ class CatalogPlan(Plan):
                 catalog=catalog.name,
             )
             for schema in catalog.schemas
-            if schema.name not in catalog_state.schemas and not create_schemas
+            if schema.name not in catalog_state.schemas
         ]
         if not remove_undeclared:
             warnings += removal_warnings(changes=changes, catalog=catalog.name)

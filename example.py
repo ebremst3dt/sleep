@@ -23,9 +23,7 @@ example declares.
 
 The catalog is assumed to exist. Its schemas are created by the pipeline service
 account, so everything comes in the order it has to run: roles, the grant on the
-catalog, then, once the pipeline has created the schemas, the grants on those. With
-RK_CREATE_SCHEMAS=True the plan creates the missing schemas itself, owned by the
-pipeline account.
+catalog, then, once the pipeline has created the schemas, the grants on those.
 """
 
 from dataclasses import replace
@@ -425,7 +423,6 @@ def print_plans(
             catalog=catalog,
             catalog_state=catalog_state,
             role_names=NAMES,
-            create_schemas=CONFIG.create_schemas,
         ),
         TakeBackPlan.make(
             cluster_role_declaration=cluster_role_declaration,

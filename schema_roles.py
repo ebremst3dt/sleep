@@ -16,9 +16,9 @@ The names come from the RoleNames every function here takes first.
 PostgreSQL has no read or write level of its own; these roles are where that idea
 lives. Give a role access by putting one of them in its member_of.
 
-A schema is usually created by a member of the create role, such as a pipeline's
-service account or a user, and it owns the schemas and tables it creates. A plan only
-creates a missing schema when the config's create_schemas is set. Grants on future
+A schema is created by a member of the create role, such as a pipeline's
+service account or a user, and it owns the schemas and tables it creates. A plan never
+creates a schema. Grants on future
 tables are default privileges of the roles that create them, so they only apply to
 tables created by the schema's owner or a listed table creator.
 """

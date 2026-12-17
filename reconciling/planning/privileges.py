@@ -4,7 +4,6 @@ from postgres.grants import SequenceGrant, TableGrant
 from postgres.role import RoleName
 from postgres.schema import Schema, SchemaGrant
 from reconciling.change import (
-    CreateSchema,
     GrantPrivileges,
     PrivilegeTarget,
     RevokePrivileges,
@@ -33,15 +32,14 @@ def table_creators(declared: Schema, catalog_state: CatalogState) -> list[str]:
 
 
 def plan_privileges(
-    catalog: Catalog, catalog_state: CatalogState, create_schemas: bool
-) -> list[CreateSchema | GrantPrivileges | RevokePrivileges]:
+    catalog: Catalog, catalog_state: CatalogState
+) -> list[GrantPrivileges | RevokePrivileges]:
     """The grants and revokes for the catalog, which must be the connected one, and its
     declared schemas.
 
-    A declared schema that does not exist yet is created, with its grants, when
-    create_schemas is set. Otherwise nothing is planned for it, and CatalogPlan
+    Nothing is planned for a declared schema that does not exist yet: CatalogPlan
     warns about it."""
-    changes: list[CreateSchema | GrantPrivileges | RevokePrivileges] = []
+    changes: list[GrantPrivileges | RevokePrivileges] = []
     target = PrivilegeTarget(kind=TargetKind.CATALOG, name=catalog.name)
     difference = compare_privileges(
         target=target,
@@ -64,11 +62,7 @@ def plan_privileges(
 
     for declared in catalog.schemas:
         if declared.name not in catalog_state.schemas:
-            if not create_schemas:
-                continue
-            # Nothing is held on a schema that does not exist, so everything
-            # declared for it is granted below.
-            changes.append(CreateSchema(schema=declared))
+            continue
         changes += plan_schema(declared=declared, catalog_state=catalog_state)
         changes += plan_tables(declared=declared, catalog_state=catalog_state)
         changes += plan_sequences(declared=declared, catalog_state=catalog_state)

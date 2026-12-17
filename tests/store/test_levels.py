@@ -12,7 +12,12 @@ from postgres.catalog import Catalog
 from postgres.cluster import Cluster
 from store.results import ReconcileClusterResult
 from store.store import Store
-from tests.browser.cluster import CATALOG, OTHER_CATALOG, example_declaration
+from tests.browser.cluster import (
+    CATALOG,
+    OTHER_CATALOG,
+    create_schemas,
+    example_declaration,
+)
 from tests.pome_notation.examples import RAW_READ, name
 
 ALICE = name(short="human_alice")
@@ -35,6 +40,8 @@ def applied(port: int) -> None:
         store.save_cluster_declaration(
             cluster_declaration=replace(declaration, catalogs=catalogs)
         )
+    api.reconcile_now(cluster_name="local")
+    create_schemas(dsn=f"host=127.0.0.1 port={port} user=postgres")
     result = api.reconcile_now(cluster_name="local")
     for step in (result.roles, *result.catalogs, result.cleanup):
         assert step is not None and step.success
@@ -87,6 +94,32 @@ def test_each_level_has_its_own_changes() -> None:
         OTHER_CATALOG: [],
         "cleanup": [],
     }
+
+
+def test_a_schema_that_does_not_exist_is_noted_and_the_rest_goes_on() -> None:
+    in_catalog(catalog=CATALOG, statement="DROP SCHEMA finance")
+    in_catalog(catalog=CATALOG, statement=f"REVOKE USAGE ON SCHEMA raw FROM {RAW_READ}")
+    result = api.reconcile_now(cluster_name="local")
+    step = {step.catalog: step for step in result.catalogs}[CATALOG]
+    assert step.success and step.plan is not None
+    assert [change.description for change in step.plan.changes] == [
+        f"grant USAGE on schema raw to {RAW_READ}"
+    ]
+    assert [(each.message, each.catalog) for each in step.plan.warnings] == [
+        (
+            "schema finance does not exist yet, so its grants were not planned",
+            CATALOG,
+        )
+    ]
+    # This fails if the reconcile created it.
+    in_catalog(catalog=CATALOG, statement="CREATE SCHEMA finance")
+    result = api.reconcile_now(cluster_name="local")
+    step = {step.catalog: step for step in result.catalogs}[CATALOG]
+    assert step.plan is not None and step.plan.warnings == ()
+    finance_read = name(short="warehouse_finance_read")
+    assert f"grant USAGE on schema finance to {finance_read}" in [
+        change.description for change in step.plan.changes
+    ]
 
 
 def test_an_old_role_is_locked_first_and_dropped_last() -> None:

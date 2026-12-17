@@ -115,7 +115,6 @@ program from starting. A variable that is empty counts as not set, here and for 
 | `RK_HUMAN_SLUG` | `human_` | With the underscore. Starts a person's name. |
 | `RK_SERVICE_ACCOUNT_SLUG` | `serviceacc_` | With the underscore. Starts a program's name. |
 | `RK_RECONCILE_MINUTES` | `10` | `5` to `1440`, or `0` for off. How often a new cluster is reconciled. |
-| `RK_CREATE_SCHEMAS` | `false` | `true` or `false`: whether a declared schema that is missing is created. |
 | `RK_ALLOW_PUBLIC` | `true` | `true` or `false`: whether anything may be [granted to PUBLIC](public-schemas.md). |
 | `RK_COMPARE_ROLE_COMMENTS` | `false` | `true` or `false`: whether a changed comment reaches a role that exists. |
 | `RK_COMPARE_ROLE_SETTINGS` | `false` | `true` or `false`: the same for a role's settings. |
@@ -169,7 +168,7 @@ file that a variable names. Everything else takes a restart, which is a few seco
 | `RK_ENVIRONMENT_SLUG`, `RK_HUMAN_SLUG`, `RK_SERVICE_ACCOUNT_SLUG` | No | The same: choose them once. |
 | `RK_STORE_SCHEMA`, `POME_SCHEMA` | No | It is where the data is. With another name the app starts empty. |
 | `RK_RECONCILE_MINUTES` | No | Only for new clusters. Each cluster has its own, which the [API](api.md) changes at once. |
-| `RK_CREATE_SCHEMAS`, `RK_ALLOW_PUBLIC`, `RK_COMPARE_ROLE_COMMENTS`, `RK_COMPARE_ROLE_SETTINGS` | No | Changes what the next reconcile does. |
+| `RK_ALLOW_PUBLIC`, `RK_COMPARE_ROLE_COMMENTS`, `RK_COMPARE_ROLE_SETTINGS` | No | Changes what the next reconcile does. |
 | `RK_DEBUG`, `RK_DEBUG_READ`, `RK_DEBUG_PLAN`, `RK_DEBUG_APPLY` | No | |
 | `RK_POSTGRES_VERSION` | No | |
 | `POME_TIME_ZONE` | No | A day in an older snapshot then ends at another time. |

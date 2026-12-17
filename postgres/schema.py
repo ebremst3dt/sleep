@@ -62,9 +62,8 @@ class Schema:
     """CREATE SCHEMA: a namespace for tables inside one catalog, with the GRANT and
     ALTER DEFAULT PRIVILEGES statements for it and for its tables and sequences.
 
-    A schema is usually created by the pipeline that fills it, and then only the
-    grants here are used. A plan creates a schema that is missing only when the
-    config's create_schemas is set.
+    A schema is created by the pipeline that fills it. A plan never creates one, and
+    only uses the grants here.
 
     PostgreSQL can only grant on future tables per role that creates them, so every
     role that creates tables in the schema has to be the owner or be listed in

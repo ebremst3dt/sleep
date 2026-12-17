@@ -5,7 +5,7 @@ from psycopg import sql
 from postgres.catalog import CatalogGrant
 from postgres.grants import SequenceGrant, TableGrant
 from postgres.role import Role, RoleAttribute, RoleName
-from postgres.schema import Schema, SchemaGrant
+from postgres.schema import SchemaGrant
 
 # No PostgreSQL equivalent: any of the grants a plan can give or take back.
 type PrivilegeGrant = CatalogGrant | SchemaGrant | TableGrant | SequenceGrant
@@ -221,26 +221,6 @@ class RevokePrivileges(_PrivilegeChange):
 
 
 @dataclass(frozen=True)
-class CreateSchema:
-    """CREATE SCHEMA, with the COMMENT ON SCHEMA the schema asks for. Its grants are
-    changes of their own. Runs while connected to the schema's catalog."""
-
-    schema: Schema  # the schema as it is declared
-
-    @property
-    def description(self) -> str:
-        if self.schema.owner is None:
-            return f"create schema {self.schema.name}"
-        return f"create schema {self.schema.name}, owned by {self.schema.owner}"
-
-    @property
-    def statements(self) -> tuple[sql.Composed, ...]:
-        if self.schema.comment is None:
-            return (self.schema.create_statement(),)
-        return (self.schema.create_statement(), self.schema.comment_statement())
-
-
-@dataclass(frozen=True)
 class RemoveMembership:
     """REVOKE role FROM role, for a membership a declared role has and should not, and
     for every membership of an undeclared role."""
@@ -326,7 +306,7 @@ type ClusterRoleChange = (
 )
 
 # No PostgreSQL equivalent: a change in one catalog, in a CatalogPlan.
-type CatalogChange = CreateSchema | GrantPrivileges | RevokePrivileges
+type CatalogChange = GrantPrivileges | RevokePrivileges
 
 # No PostgreSQL equivalent: any one change a plan can hold.
 type Change = ClusterRoleChange | CatalogChange | TakeBackPrivileges | DropRole

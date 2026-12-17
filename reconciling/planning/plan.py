@@ -14,7 +14,6 @@ from reconciling.change import (
     AlterRole,
     Change,
     CreateRole,
-    CreateSchema,
     DropRole,
     GrantPrivileges,
     LockOutRole,
@@ -28,7 +27,7 @@ from role_names import RoleNames
 logger = logging.getLogger(__name__)
 
 
-_ADDITIONS = (CreateRole, AddMembership, CreateSchema, GrantPrivileges)
+_ADDITIONS = (CreateRole, AddMembership, GrantPrivileges)
 _REMOVALS = (
     RevokePrivileges,
     TakeBackPrivileges,

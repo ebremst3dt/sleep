@@ -180,7 +180,7 @@ each catalog and one for the drops.
 | Part | What it does | Connected to |
 | --- | --- | --- |
 | `roles` | Creates and alters roles, adds and removes memberships, and locks the roles that are not declared. | `postgres` |
-| `catalogs` | One step for each declared catalog: its schemas, grants and revokes. | That catalog |
+| `catalogs` | One step for each declared catalog: grants and revokes, on the catalog and on its schemas. | That catalog |
 | `cleanup` | Takes back every privilege of the roles that are not declared, and drops them. | Each declared catalog where such a role has something, then `postgres` |
 
 When `roles` fails, the rest is skipped, because it needs the roles: `catalogs` is then empty and

@@ -88,12 +88,6 @@ class Config:
             env_var_bool, "RK_COMPARE_ROLE_SETTINGS", False, required=True
         )
     )
-    # Whether a plan creates a declared schema that is not in the catalog. When
-    # False, the schema is left for its pipeline to create, and its grants are not
-    # planned until it exists. RK_CREATE_SCHEMAS ("True" or "False"), or False.
-    create_schemas: bool = field(
-        default_factory=partial(env_var_bool, "RK_CREATE_SCHEMAS", False, required=True)
-    )
     # The file that lists the clusters, each with its name and URI: see
     # store.clusters_file. None = the clusters are only those saved in the store, and are
     # connected to with the libpq environment variables. RK_CLUSTERS_FILE, or None.

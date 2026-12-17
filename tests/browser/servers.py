@@ -28,6 +28,7 @@ from tests.browser.cluster import (
     PIPELINE,
     SCHEMAS,
     InCluster,
+    create_schemas,
     example_declaration,
 )
 
@@ -157,7 +158,6 @@ def running_servers(
             "PGPASSWORD": "test",
             "PGDATABASE": "postgres",
             "RK_PLATFORM_NAME": CONFIG.platform_name,
-            "RK_CREATE_SCHEMAS": "true",
             "RK_RECONCILE_MINUTES": "0",
         }
         with _connect_when_ready(dsn=dsn) as connection:
@@ -188,6 +188,8 @@ def running_servers(
                     cluster=InCluster(dsn=dsn),
                 )
                 servers.reconcile()
+                create_schemas(dsn=dsn)
+                servers.reconcile()  # the grants on them
                 _create_tables(dsn=dsn)
                 yield servers
 

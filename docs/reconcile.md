@@ -10,7 +10,7 @@ has its own plan, and its own transaction. Each step is about one thing. One
 | Step | Plan | What it does |
 | --- | --- | --- |
 | 1. Roles | `ClusterRolePlan.make` | Creates and alters roles, adds and removes memberships, and locks the roles that are not declared. |
-| 2. Catalogs | `CatalogPlan.make`, in each declared catalog | Schemas, grants and revokes: what is declared in the catalog. |
+| 2. Catalogs | `CatalogPlan.make`, in each declared catalog | Grants and revokes: the privileges that are declared in the catalog, on it and on its schemas. |
 | 3. Cleanup | `TakeBackPlan.make`, in each declared catalog where it is needed, then `DropRolePlan.make` | Takes back every privilege of the roles that are not declared, and drops them. |
 
 A role that is no longer declared loses its access in the first step, whatever happens in the
@@ -29,7 +29,6 @@ catalog_plan = CatalogPlan.make(
     catalog=catalog,
     catalog_state=catalog_state,
     role_names=role_names,
-    create_schemas=cluster_declaration.config.create_schemas,
 )
 print(plans_text(plans=[catalog_plan]))
 catalog_plan.apply(connection=connection)
@@ -101,7 +100,6 @@ catalog.
 | `ClusterRolePlan` | `AddMembership` | The member and the role it joins. |
 | `ClusterRolePlan` | `LockOutRole` | The name of the undeclared role that loses `LOGIN`. |
 | `ClusterRolePlan` | `RemoveMembership` | The member and the role it leaves. |
-| `CatalogPlan` | `CreateSchema` | The declared `Schema`. Only with `create_schemas` in the config. |
 | `CatalogPlan` | `GrantPrivileges` | The grant and its `PrivilegeTarget`: the kind of object, the catalog or schema, and for default privileges the creator. |
 | `CatalogPlan` | `RevokePrivileges` | The same as `GrantPrivileges`. |
 | `TakeBackPlan` | `TakeBackPrivileges` | The name of the undeclared role that loses every privilege in the catalog. |
@@ -126,7 +124,7 @@ that makes it. A plan also has:
 | Comment, with `compare_role_comments` | `shobj_description` | Set | Left as it is |
 | Settings, with `compare_role_settings` | `rolconfig` | Set | Left as it is |
 | Memberships | `pg_auth_members` | Granted | Revoked |
-| Schemas, with `create_schemas` | `pg_namespace` | Created, owned by the declared owner | Left as it is |
+| Schemas | `pg_namespace` | Skipped, with a warning | Left as it is |
 | Privileges on the catalog | `datacl` | Granted | Revoked |
 | Privileges on a schema | `nspacl` | Granted | Revoked |
 | Privileges on all tables and sequences in a schema | `relacl` of each | Granted, when any table lacks one | Revoked |
@@ -157,11 +155,10 @@ until someone starts a reconcile.
 - A role that is not declared but holds privileges in a catalog that is not declared, or
   where the cleanup failed. It is locked, and the cleanup warns that it is not dropped.
 - Schemas that are not declared: they are never dropped.
-- Schemas that are declared and do not exist yet, unless the
-  [config](../README.md#configuration) says to create them. Their pipeline is
-  expected to create them; reconcile again once it has.
-- The owner of a schema that exists. The declared `owner` is only used when the
-  schema is created.
+- Schemas that are declared and do not exist yet. A reconcile never creates a schema: it warns that
+  the grants were not planned, and goes on with the rest. The schema's pipeline is expected to create
+  it, and the next reconcile after that adds the grants.
+- The owner of a schema. The declared `owner` only says whose future tables the grants cover.
 - Catalogs that are not declared.
 - A role's settings (`config`) and its comment, once the role exists, unless the
   [config](../README.md#configuration) says to compare them. Even then, a comment or

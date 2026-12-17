@@ -26,9 +26,12 @@ to a file or a pipe, a line has no colour codes.
 
 ## Debug
 
-| Setting | Environment variable | Shows at `DEBUG` |
-| --- | --- | --- |
-| `debug` | `RK_DEBUG=True` | All of the below. |
-| `debug_read` | `RK_DEBUG_READ=True` | Each query that is run and how many rows it returned. |
-| `debug_plan` | `RK_DEBUG_PLAN=True` | Each planned change, and what was compared and left alone. |
-| `debug_apply` | `RK_DEBUG_APPLY=True` | Each statement as it is run, with `'***'` in place of a password hash. |
+With `debug`, or `RK_DEBUG=True`, every step also logs at `DEBUG`:
+
+| Module | What it shows |
+| --- | --- |
+| `api.reconciling.reading` | Each query that is run and how many rows it returned. |
+| `api.reconciling.planning` | Each planned change, and what was compared and left alone. |
+| `api.reconciling.writing` | Each statement as it is run, with `'***'` in place of a password hash. |
+
+To see one step only, search the log for its module.

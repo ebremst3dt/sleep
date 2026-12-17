@@ -60,7 +60,7 @@ The plans of a cluster with one catalog, as `plans_text` in
 [text.py](../reconciling/planning/text.py) writes them:
 
 ```text
-Cluster db.example.com:5432
+Cluster
   + create role slp_local_dev_human_bob, a member of slp_local_dev_warehouse_finance_write
   ~ alter role slp_local_dev_human_alice: connection limit, valid until
   + add slp_local_dev_human_alice to slp_local_dev_analyst

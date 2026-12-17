@@ -88,8 +88,6 @@ class ClusterRolePlan(Plan):
             ),
         ]
         plan = cls(
-            host=cluster_state.host,
-            port=cluster_state.port,
             catalog=None,
             changes=tuple(
                 changes if remove_undeclared else without_removals(changes=changes)

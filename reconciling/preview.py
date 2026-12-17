@@ -134,6 +134,7 @@ def _preview_drops(
         for catalog in cleared_catalogs:
             with cluster.connect(catalog=catalog) as connection:
                 revoke_all_plan = RevokeAllPlan.make(
+                    catalog=catalog,
                     cluster_role_declaration=cluster_role_declaration,
                     cluster_state=read_cluster_state(
                         names=cluster_role_declaration.role_names, connection=connection
@@ -141,6 +142,7 @@ def _preview_drops(
                 )
             plan_summaries.append(revoke_all_plan.summary())
         drop_role_plan = DropRolePlan.make(
+            connected_catalog=CATALOG_FOR_THE_CLUSTER,
             cluster_role_declaration=cluster_role_declaration,
             cluster_state=cluster_state,
             # They have revoked nothing yet.

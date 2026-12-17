@@ -35,8 +35,6 @@ The plan of a step comes back like this:
 
 ```json
 {
-  "host": "db.example.com",
-  "port": 5432,
   "catalog": "warehouse",
   "changes": [
     {"kind": "+", "description": "grant USAGE on schema raw to slp_local_dev_warehouse_raw_read", "catalog": "warehouse"},

@@ -162,7 +162,7 @@ def reconcile_catalog(
     started_at = datetime.now(UTC)
     catalog_plan_summary: PlanSummary | None = None
     error: str | None = None
-    
+
     try:
         with cluster.connect(catalog=catalog.name) as connection:
             catalog_state = read_catalog_state(names=role_names, connection=connection)
@@ -231,6 +231,7 @@ def drop_undeclared_roles(
                 names=cluster_role_declaration.role_names, connection=connection
             )
             drop_role_plan = DropRolePlan.make(
+                connected_catalog=CATALOG_FOR_THE_CLUSTER,
                 cluster_role_declaration=cluster_role_declaration,
                 cluster_state=cluster_state,
             )
@@ -265,6 +266,7 @@ def revoke_all_privileges(
                 names=cluster_role_declaration.role_names, connection=connection
             )
             revoke_all_plan = RevokeAllPlan.make(
+                catalog=catalog,
                 cluster_role_declaration=cluster_role_declaration,
                 cluster_state=cluster_state,
             )

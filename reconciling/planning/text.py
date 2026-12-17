@@ -14,7 +14,7 @@ _CHANGE_COLOUR = {
 
 
 def plans_text(plans: Sequence[Plan], colour: bool = False) -> str:
-    """The plans of one cluster, at least one: a section for the cluster, with the
+    """The plans of one cluster: a section for the cluster, with the
     changes to roles and memberships, and indented under it one for each catalog, with
     the schemas, grants and revokes in it. A role that is dropped is in the cluster's
     section, although that runs after the catalogs.
@@ -27,9 +27,7 @@ def plans_text(plans: Sequence[Plan], colour: bool = False) -> str:
     blue, what is added is green, a change to a role that stays is light green, what is
     taken away is red, a warning is yellow and an orphaned role is pink.
     """
-    # A host that is a directory is that of a socket on this machine.
-    host = "localhost" if plans[0].host.startswith("/") else plans[0].host
-    heading = f"Cluster {host}:{plans[0].port}"
+    heading = "Cluster"
     lines = [coloured(text=heading, colour=Colour.BLUE) if colour else heading]
     rows_by_catalog: dict[str, list[str]] = {}
     for plan in plans:

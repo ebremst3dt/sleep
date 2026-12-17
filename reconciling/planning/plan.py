@@ -95,9 +95,6 @@ class PlanSummary:
     """No PostgreSQL equivalent: a Plan as it is stored with a step and as the API
     returns it. The changes are in the order they run in."""
 
-    # Where the cluster that the plan is for was reached.
-    host: str
-    port: int
     # current_database(): the catalog the plan is for. None = it is for the cluster's
     # roles and memberships, or for several catalogs: each change has its own.
     catalog: str | None
@@ -118,8 +115,6 @@ def joined_summary(summaries: Sequence[PlanSummary]) -> PlanSummary | None:
             owned_before = owned_objects.get(orphaned.name, ())
             owned_objects[orphaned.name] = owned_before + orphaned.owned_objects
     return PlanSummary(
-        host=summaries[0].host,
-        port=summaries[0].port,
         catalog=None,
         changes=tuple(change for summary in summaries for change in summary.changes),
         orphaned_roles=tuple(
@@ -144,9 +139,6 @@ class Plan:
     warning for each thing that is not declared.
     """
 
-    # Where the cluster that the plan is for was reached: see ClusterState.
-    host: str
-    port: int
     # current_database(): the catalog that every change is in. None = they are to the
     # cluster's roles and memberships.
     catalog: str | None
@@ -161,8 +153,6 @@ class Plan:
 
     def summary(self) -> PlanSummary:
         return PlanSummary(
-            host=self.host,
-            port=self.port,
             catalog=self.catalog,
             changes=tuple(
                 PlannedChange(

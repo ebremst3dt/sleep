@@ -65,8 +65,6 @@ class CatalogPlan(Plan):
             warnings += removal_warnings(changes=changes, catalog=catalog.name)
             changes = without_removals(changes=changes)
         plan = cls(
-            host=catalog_state.host,
-            port=catalog_state.port,
             catalog=catalog.name,
             changes=tuple(changes),
             orphaned_roles=(),

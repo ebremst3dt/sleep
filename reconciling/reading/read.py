@@ -206,8 +206,6 @@ def read_cluster_state(
         owned_in_catalog[owner].append(owned)
     cluster_state = ClusterState(
         prefix=prefix,
-        host=connection.info.host,
-        port=connection.info.port,
         roles=roles,
         owned_objects={owner: tuple(owned) for owner, owned in owned_objects.items()},
         owned_in_catalog={
@@ -224,7 +222,6 @@ def read_cluster_state(
             )
         )
         | left_alone,
-        catalog=_connected_catalog(queries=queries, connection=connection),
     )
     logger.info(
         "read %d role(s) that start with %s",
@@ -283,8 +280,6 @@ def read_catalog_state(
     )
     catalog_state = CatalogState(
         prefix=prefix,
-        host=connection.info.host,
-        port=connection.info.port,
         catalog=catalog,
         catalog_grants=_grants(
             held=(

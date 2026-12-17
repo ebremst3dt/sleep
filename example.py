@@ -213,8 +213,6 @@ def drifted_states(
     truncate = frozenset({TablePrivilege.TRUNCATE})
     cluster_state = ClusterState(
         prefix=NAMES.prefix,
-        host="db.example.com",
-        port=5432,
         roles=roles,
         owned_objects={
             contractor: ("sequence raw.imports_id_seq", "table raw.imports")
@@ -227,12 +225,9 @@ def drifted_states(
             contractor: frozenset({CATALOG}),
         },
         other_roles=frozenset({RoleName("postgres")}),
-        catalog=CATALOG,
     )
     catalog_state = CatalogState(
         prefix=NAMES.prefix,
-        host="db.example.com",
-        port=5432,
         catalog=CATALOG,
         # The leftover role may connect, which nothing declares.
         catalog_grants=(
@@ -425,10 +420,12 @@ def print_plans(
             role_names=NAMES,
         ),
         RevokeAllPlan.make(
+            catalog=CATALOG,
             cluster_role_declaration=cluster_role_declaration,
             cluster_state=cluster_state,
         ),
         DropRolePlan.make(
+            connected_catalog=CATALOG,
             cluster_role_declaration=cluster_role_declaration,
             cluster_state=cluster_state,
             cleared_catalogs=[CATALOG],

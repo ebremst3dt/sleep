@@ -38,10 +38,6 @@ class ClusterState:
     # No PostgreSQL equivalent: what the role names of the environment that was read
     # start with, such as slp_local_dev_.
     prefix: str
-    # Where the cluster was reached: the host of the connection, or the directory of
-    # its socket, and the port the cluster listens on.
-    host: str
-    port: int
     # pg_roles, by rolname: the environment's roles. member_of is filled from
     # pg_auth_members, without the memberships that only carry the ADMIN option.
     roles: dict[RoleName, Role]
@@ -58,9 +54,6 @@ class ClusterState:
     # at exists: those outside the environment, and those in it whose name does
     # not pass require_role_name.
     other_roles: frozenset[str]
-    # current_database(): the catalog it was read in, which owned_objects and
-    # owned_in_catalog depend on.
-    catalog: str
 
 
 @dataclass(frozen=True)
@@ -75,9 +68,6 @@ class CatalogState:
     # No PostgreSQL equivalent: what the role names of the environment that was read
     # start with, such as slp_local_dev_.
     prefix: str
-    # Where the cluster was reached: the same as in ClusterState.
-    host: str
-    port: int
     catalog: str  # current_database(): the catalog that was read
     # A grant below is what one grantee holds on one object: the object is the key
     # it is stored under, and the grant has every privilege the grantee holds on it.

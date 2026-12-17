@@ -27,12 +27,13 @@ class DropRolePlan(Plan):
     @classmethod
     def make(
         cls,
+        connected_catalog: str,
         cluster_role_declaration: ClusterRoleDeclaration,
         cluster_state: ClusterState,
         cleared_catalogs: Collection[str] = (),
         remove_undeclared: bool = True,
     ) -> DropRolePlan:
-        """Needs no connection.
+        """connected_catalog is the one that the plan is applied in. Needs no connection.
 
         cleared_catalogs is for a state that was read before the plans of those catalogs
         were applied: what the roles hold there is taken to be gone by then.
@@ -52,7 +53,7 @@ class DropRolePlan(Plan):
             # DropRole revokes what it holds in the connected catalog itself.
             holds_in = sorted(
                 cluster_state.catalogs_used.get(name, frozenset())
-                - {cluster_state.catalog, *cleared_catalogs}
+                - {connected_catalog, *cleared_catalogs}
             )
             if not holds_in:
                 changes.append(DropRole(name=name))
@@ -68,8 +69,6 @@ class DropRolePlan(Plan):
             warnings += removal_warnings(changes=changes, catalog=None)
             changes = without_removals(changes=changes)
         plan = cls(
-            host=cluster_state.host,
-            port=cluster_state.port,
             catalog=None,
             changes=tuple(changes),
             orphaned_roles=(),

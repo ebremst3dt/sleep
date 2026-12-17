@@ -28,19 +28,19 @@ class RevokeAllPlan(Plan):
     @classmethod
     def make(
         cls,
+        catalog: str,
         cluster_role_declaration: ClusterRoleDeclaration,
         cluster_state: ClusterState,
         remove_undeclared: bool = True,
     ) -> RevokeAllPlan:
-        """It is for the catalog that the state was read in. That must be right before
-        the plan is applied: DROP OWNED BY also drops what a role owns, so a table that
+        """The state must have been read in the catalog, and right before the plan is
+        applied: DROP OWNED BY also drops what a role owns, so a table that
         was created after the reading would be lost. Needs no connection.
 
         Raises for a state that was read for another environment."""
         require_prefix(
             role_names=cluster_role_declaration.role_names, state=cluster_state
         )
-        catalog = cluster_state.catalog
         undeclared = undeclared_roles(
             cluster_role_declaration=cluster_role_declaration,
             cluster_state=cluster_state,
@@ -52,8 +52,6 @@ class RevokeAllPlan(Plan):
             and catalog in cluster_state.catalogs_used.get(name, ())
         ]
         plan = cls(
-            host=cluster_state.host,
-            port=cluster_state.port,
             catalog=catalog,
             changes=tuple(
                 changes if remove_undeclared else without_removals(changes=changes)

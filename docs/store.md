@@ -16,14 +16,14 @@ cluster = Cluster(name="local", uri="postgresql://rolekeeper:secret@localhost:54
 with Store.connect(config=config) as store:
     store.create_tables()  # once
     store.track_clusters(clusters=[cluster])
-    store.save_declaration(declaration=declaration)  # replace what is declared
+    store.save_cluster_declaration(cluster_declaration=declaration)  # replace what is declared
     store.commit()
     store.settings(cluster=cluster)  # a ClusterSettings
-    store.declaration(cluster=cluster)  # a ClusterDeclaration
+    store.get_cluster_declaration(cluster=cluster)  # a ClusterDeclaration
 ```
 
 `create_tables` can be run again. It adds what an older store is missing, such as the
-end date of a membership.
+end date of a membership. Run it after every upgrade of the app.
 
 `Store.connect` connects to the catalog that the libpq environment variables name. It commits
 when the block ends and rolls back when the block raises. `store.commit()` commits earlier. For
@@ -32,15 +32,15 @@ a connection that is open already, use `Store(connection=connection, config=conf
 | Class | What it is |
 | --- | --- |
 | `Cluster` | The name and URI of a cluster. It can connect. |
-| `ClusterSettings` | Where it is reached, its pulse timer, and whether its changes are applied. |
+| `ClusterSettings` | Where it is reached, and its timer. |
 | `ClusterDeclaration` | What should be in it: roles, catalogs and grants. A [plan](reconcile.md) is made from it. |
 
-A cluster must be tracked before its declaration can be saved. `save_declaration` refuses a
+A cluster must be tracked before its declaration can be saved. `save_cluster_declaration` refuses a
 declaration that was made with another config than the store's.
 
 | Table | What a row is |
 | --- | --- |
-| `cluster` | One managed cluster, with the platform it is part of, the host and port it is reached at, whether a pulse applies its changes, and its pulse timer. |
+| `cluster` | One managed cluster, with the platform it is part of, the host and port it is reached at, and its timer. |
 | `role` | A declared role with its attributes. The password is stored only as a SCRAM-SHA-256 hash. |
 | `membership` | A role that is a member of another, and when that ends if it does. |
 | `membership_admin` | A role that may decide the members of another: see [granters](granters.md). |
@@ -48,8 +48,11 @@ declaration that was made with another config than the store's.
 | `schema` | A declared schema, with its owner. |
 | `table_creator` | A role besides the owner that creates tables in a schema. |
 | `privilege_grant` | Privileges for one role, or for PUBLIC, on a catalog, a schema, or all tables or all sequences of a schema. |
-| `pulse` | One time the [API](api.md) reconciled a cluster. |
-| `run` | One reconcile of one catalog within a pulse: its outcome, its error if it failed, and its plan. |
+| `reconcile_result` | One time the [API](api.md) reconciled a cluster. |
+| `reconcile_step` | One step of it, for the cluster's roles, one catalog or the cleanup: whether it succeeded, its error if it failed, and its plan. |
+
+An older store also has the tables `pulse` and `run`, with how earlier reconciles went. Nothing
+reads them any more, so they can be dropped.
 
 A cluster that is tracked for the first time becomes part of the platform that the
 [config](../README.md#configuration) names as `platform_name`. A `Store` only
@@ -73,7 +76,7 @@ it is not used: each declared catalog is connected to in turn.
 
 `managed_clusters` in [store/clusters_file.py](../store/clusters_file.py) reads the file. The
 [API](api.md) calls it once a minute. A cluster that is new in the file is added to the store with
-nothing declared, so roles can be added to it, and with applying off. A cluster that is taken out
+nothing declared, so roles can be added to it. A cluster that is taken out
 of the file is no longer connected to, but it stays in the store with what is declared for it, and
 in the GUI.
 
@@ -98,7 +101,7 @@ If the name comes from a file, neither app needs a restart.
 The `platform_short_name` and the cluster's name are part of the
 [name of every role](roles.md#names), so changing either means new names for all of them.
 With a new short name in the config alone, the stored roles no longer follow the naming rule:
-every reconcile fails with an error that says so, and nothing in the cluster changes.
+no cluster is reconciled, the log says why, and nothing in the clusters changes.
 
 Saving the cluster again with the new names makes the next reconcile create new roles. The
 old ones stay in the cluster, with their access and what they own, because a plan leaves
@@ -109,7 +112,7 @@ roles with another prefix alone. Removing them is up to you.
 Deleting a row deletes what depends on it: a role takes its memberships and grants
 with it, and a cluster everything.
 
-What the tables do not check, `Store.declaration` does: it builds the `ClusterDeclaration`, which
+What the tables do not check, `Store.get_cluster_declaration` does: it builds the `ClusterDeclaration`, which
 raises for a declaration that breaks a rule, such as a role name that does not
 follow the naming rule.
 

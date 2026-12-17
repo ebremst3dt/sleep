@@ -27,12 +27,9 @@ class ClusterSettings:
     name: str  # the app's own name for the cluster
     host: str  # the host, or the directory of its socket
     port: int  # the port it listens on
-    # No PostgreSQL equivalent: whether a pulse applies the plan it makes for the
-    # cluster, or only records it.
-    apply_changes: bool
-    # No PostgreSQL equivalent: how many minutes pass between two pulses of the
+    # No PostgreSQL equivalent: how many minutes pass between two reconciles of the
     # cluster. None = the timer is off for it.
-    pulse_minutes: int | None
+    reconcile_minutes: int | None
 
 
 # No PostgreSQL equivalent: what the platform is called, such as "rolekeeper". Any text

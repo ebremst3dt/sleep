@@ -4,7 +4,7 @@ from functools import partial
 from plenv import env_var, env_var_bool, env_var_int, env_var_path
 from postgres.role import RoleName
 from reconciling.reading.postgres_versions import QUERIES_BY_VERSION
-from validation import LONGEST_PLATFORM, require_name_part, require_pulse_minutes
+from validation import LONGEST_PLATFORM, require_name_part, require_reconcile_minutes
 
 
 def _text_or_file(name: str, default: str) -> str:
@@ -105,12 +105,12 @@ class Config:
     store_schema: str = field(
         default_factory=partial(env_var, "RK_STORE_SCHEMA", "zzz_store", required=True)
     )
-    # How many minutes pass between two pulses of a cluster, for a cluster that is
+    # How many minutes pass between two reconciles of a cluster, for a cluster that is
     # new in the store: see reconciling.reconcile. Each cluster then has its own. At
     # least 5, and at most 1440, which is once a day. 0 = a new cluster starts with
-    # its timer off. RK_PULSE_MINUTES, or 10.
-    pulse_minutes: int = field(
-        default_factory=partial(env_var_int, "RK_PULSE_MINUTES", 10, required=True)
+    # its timer off. RK_RECONCILE_MINUTES, or 10.
+    reconcile_minutes: int = field(
+        default_factory=partial(env_var_int, "RK_RECONCILE_MINUTES", 10, required=True)
     )
     # Whether setup_logging shows everything that happens, at the DEBUG level, and
     # not only INFO and above. RK_DEBUG ("True" or "False"), or False.
@@ -140,8 +140,8 @@ class Config:
         )
         if self.clusters_file == "":
             raise ValueError("clusters_file cannot be empty")
-        if self.pulse_minutes != 0:
-            require_pulse_minutes(minutes=self.pulse_minutes)
+        if self.reconcile_minutes != 0:
+            require_reconcile_minutes(minutes=self.reconcile_minutes)
         if self.postgres_version not in QUERIES_BY_VERSION:
             supported = ", ".join(str(version) for version in QUERIES_BY_VERSION)
             raise ValueError(

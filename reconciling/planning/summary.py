@@ -6,7 +6,6 @@ from reconciling.planning.plan import (
     Plan,
     PlanWarning,
     change_kind,
-    is_in_catalog,
 )
 
 
@@ -25,13 +24,15 @@ class PlannedChange:
 
 @dataclass(frozen=True)
 class PlanSummary:
-    """No PostgreSQL equivalent: a Plan as it is stored with a run and as the API
+    """No PostgreSQL equivalent: a Plan as it is stored with a step and as the API
     returns it. The changes are in the order they run in."""
 
     # Where the cluster that the plan is for was reached.
     host: str
     port: int
-    catalog: str  # current_database(): the catalog the state was read in
+    # current_database(): the catalog the plan is for. None = it is for the cluster's
+    # roles and memberships.
+    catalog: str | None
     changes: tuple[PlannedChange, ...]
     # Undeclared roles that still own objects, for someone to decide about.
     orphaned_roles: tuple[OrphanedRole, ...]
@@ -47,20 +48,10 @@ class PlanSummary:
                 PlannedChange(
                     kind=change_kind(change=change),
                     description=change.description,
-                    catalog=plan.catalog if is_in_catalog(change=change) else None,
+                    catalog=plan.catalog,
                 )
                 for change in plan.changes
             ),
             orphaned_roles=plan.orphaned_roles,
             warnings=plan.warnings,
         )
-
-
-@dataclass(frozen=True)
-class DryRun:
-    """No PostgreSQL equivalent: a plan whose changes were run in a transaction that
-    was rolled back."""
-
-    plan: PlanSummary
-    # What PostgreSQL refused, and in which change. None = every change ran.
-    error: str | None

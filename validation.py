@@ -74,8 +74,8 @@ def connection_limit_sql(limit: int) -> sql.Composable:
     return sql.Literal(limit)
 
 
-def require_pulse_minutes(minutes: int) -> None:
+def require_reconcile_minutes(minutes: int) -> None:
     """At least 5, so that a cluster is not read all the time, and at most 1440,
     which is once a day."""
     if not 5 <= minutes <= 1440:
-        raise ValueError(f"pulse minutes is {minutes}, but must be from 5 to 1440")
+        raise ValueError(f"reconcile minutes is {minutes}, but must be from 5 to 1440")

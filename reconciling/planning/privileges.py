@@ -32,17 +32,15 @@ def table_creators(declared: Schema, state: ClusterState) -> list[str]:
     return sorted(existing_creators | set(declared.creators()))
 
 
-def plan_catalog(
+def plan_privileges(
     catalog: Catalog, state: ClusterState, create_schemas: bool
 ) -> list[CreateSchema | GrantPrivileges | RevokePrivileges]:
-    """The grants and revokes for the catalog and its declared schemas. Nothing for a
-    catalog other than the connected one: Plan.make warns about that.
+    """The grants and revokes for the catalog, which must be the connected one, and its
+    declared schemas.
 
     A declared schema that does not exist yet is created, with its grants, when
-    create_schemas is set. Otherwise nothing is planned for it, and Plan.make warns
-    about it."""
-    if catalog.name != state.catalog:
-        return []
+    create_schemas is set. Otherwise nothing is planned for it, and Plan.for_catalog
+    warns about it."""
     changes: list[CreateSchema | GrantPrivileges | RevokePrivileges] = []
     target = PrivilegeTarget(kind=TargetKind.CATALOG, name=catalog.name)
     difference = compare_privileges(

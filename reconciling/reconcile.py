@@ -1,118 +1,308 @@
 from __future__ import annotations
+from collections.abc import Collection
 from datetime import UTC, datetime
 import logging
-from collections.abc import Collection
 import psycopg
-from postgres.cluster import Cluster
-from reconciling.apply import apply_plan, failure_message
+from postgres.catalog import Catalog
+from postgres.cluster import Cluster, RoleDeclaration
+from reconciling.apply import failure_message
 from reconciling.planning.plan import Plan
 from reconciling.planning.summary import PlanSummary
 from reconciling.reading.read import read_cluster_state
-from store.runs import Pulse, RunOutcome
+from store.results import (
+    DropRoleResult,
+    ReconcileCatalogResult,
+    ReconcileRoleResult,
+    ReconcileClusterResult,
+    ReconcilePlatformResult,
+    Steps,
+)
 from store.store import Store
 
 logger = logging.getLogger(__name__)
 
-# The catalog to connect to for a cluster that declares none: its roles and
-# memberships are still reconciled.
-_CATALOG_WITHOUT_DECLARATION = "postgres"
+# The catalog to connect to for what is not in any catalog: roles and memberships.
+_CATALOG_FOR_THE_CLUSTER = "postgres"
 
 
-def reconcile_platform(store: Store, clusters: Collection[Cluster]) -> None:
+def reconcile_platform(
+    store: Store, clusters: Collection[Cluster]
+) -> ReconcilePlatformResult:
     """Reconciles each of these clusters whose timer says it is time: see
-    store.store.Store.is_due_for_reconciliation. One that is not in the store is added
+    store.store.Store.cluster_due_for_reconcile. One that is not in the store is added
     to it first. One that is in the store and not given is left alone. Commits what it
     stores."""
     store.track_clusters(clusters=clusters)
     store.commit()
+    reconcile_cluster_results: list[ReconcileClusterResult] = []
     for cluster in clusters:
-        if store.is_due_for_reconciliation(cluster=cluster):
-            reconcile_cluster(store=store, cluster=cluster)
+        if store.cluster_due_for_reconcile(cluster=cluster):
+            reconcile_cluster_results.append(
+                reconcile_cluster(store=store, cluster=cluster)
+            )
+    return ReconcilePlatformResult(clusters=tuple(reconcile_cluster_results))
 
 
-def reconcile_cluster(store: Store, cluster: Cluster) -> Pulse:
-    """One pulse: reconciles each catalog that is declared for the cluster, and
-    records each as a run. The plan is applied only when the cluster's
-    apply_changes is set. A run that fails is recorded with its error, and the
-    pulse goes on with the next. Commits what it records, and returns the finished
-    pulse.
+def reconcile_cluster(store: Store, cluster: Cluster) -> ReconcileClusterResult:
+    """The cluster's roles, then each catalog that is declared for it,
+    and last the roles to drop. Each plan is applied.
+
+    All of it works towards the declaration as it was at the start. When the roles fail,
+    the rest is skipped, because it needs them. When a catalog fails, the others go on.
+    Commits the result.
     """
-    apply_changes = store.settings(cluster=cluster).apply_changes
-    pulse = store.start_pulse(cluster=cluster.name)
-    store.commit()
-    logger.info("pulse %d of cluster %s started", pulse.id, cluster.name)
-    for catalog in _catalogs(store=store, cluster=cluster.name):
-        reconcile_catalog(
-            store=store,
-            cluster=cluster,
-            catalog=catalog,
-            pulse=pulse,
-            apply_changes=apply_changes,
+    started_at = datetime.now(UTC)
+    logger.info("reconciling cluster %s", cluster.name)
+    cluster_declaration = store.get_cluster_declaration(cluster=cluster)
+    role_declaration = cluster_declaration.role_declaration
+    reconcile_catalog_results: list[ReconcileCatalogResult] = []
+    drop_role_result: DropRoleResult | None = None
+
+    reconcile_role_result = reconcile_roles(
+        cluster=cluster, role_declaration=role_declaration
+    )
+
+    if reconcile_role_result.success:
+        for catalog in cluster_declaration.catalogs:
+            reconcile_catalog_results.append(
+                reconcile_catalog(
+                    cluster=cluster,
+                    role_declaration=role_declaration,
+                    catalog=catalog,
+                )
+            )
+        drop_role_result = drop_undeclared_roles(
+            cluster=cluster, role_declaration=role_declaration
         )
-        store.commit()
-    pulse = store.finish_pulse(pulse=pulse)
+
+    finished_at = datetime.now(UTC)
+    result = store.save_reconcile_cluster_result(
+        cluster=cluster.name,
+        started_at=started_at,
+        finished_at=finished_at,
+        reconcile_role_result=reconcile_role_result,
+        reconcile_catalog_results=reconcile_catalog_results,
+        drop_role_result=drop_role_result,
+    )
+
     store.commit()
-    logger.info("pulse %d of cluster %s finished", pulse.id, cluster.name)
-    return pulse
+    logger.info("reconciled cluster %s, result %d", cluster.name, result.id)
+    return result
 
 
-def record_unreachable_cluster(store: Store, cluster: str, error: Exception) -> Pulse:
-    """A pulse of which every run failed with this error, for a cluster that there is no
-    way to connect to. Commits it."""
+def record_unreachable_cluster(
+    store: Store, cluster: str, error: Exception
+) -> ReconcileClusterResult:
+    """A result whose first step failed with this error, for a cluster that there is
+    no way to connect to. Commits it."""
     logger.error("cluster %s cannot be reconciled: %s", cluster, error)
-    pulse = store.start_pulse(cluster=cluster)
-    for catalog in _catalogs(store=store, cluster=cluster):
-        store.record_run(
-            pulse=pulse,
-            catalog=catalog,
-            started_at=pulse.started_at,
-            outcome=RunOutcome.FAILED,
+    now = datetime.now(UTC)
+    result = store.save_reconcile_cluster_result(
+        cluster=cluster,
+        started_at=now,
+        finished_at=now,
+        reconcile_role_result=ReconcileRoleResult(
+            started_at=now,
+            finished_at=now,
+            success=False,
             error=failure_message(error=error),
             plan=None,
-        )
-    pulse = store.finish_pulse(pulse=pulse)
+        ),
+    )
     store.commit()
-    return pulse
+    return result
 
 
-def _catalogs(store: Store, cluster: str) -> list[str]:
-    return store.catalogs(cluster=cluster) or [_CATALOG_WITHOUT_DECLARATION]
+def reconcile_roles(
+    cluster: Cluster, role_declaration: RoleDeclaration
+) -> ReconcileRoleResult:
+    """The cluster level: roles and memberships. A role that is no longer declared is
+    locked here, and dropped by drop_undeclared_roles."""
+    started_at = datetime.now(UTC)
+    plan: Plan | None = None
+    error: str | None = None
+    
+    try:
+        with cluster.connect(catalog=_CATALOG_FOR_THE_CLUSTER) as connection:
+            state = read_cluster_state(
+                names=role_declaration.role_names, connection=connection
+            )
+            plan = Plan.for_roles(role_declaration=role_declaration, state=state)
+            plan.apply(connection=connection)
+    except (psycopg.Error, RuntimeError, ValueError) as exception:
+        logger.exception("reconciling the roles of %s failed", cluster.name)
+        error = failure_message(error=exception)
+
+    return ReconcileRoleResult(
+        started_at=started_at,
+        finished_at=datetime.now(UTC),
+        success=error is None,
+        error=error,
+        plan=None if plan is None else PlanSummary.of(plan=plan),
+    )
 
 
 def reconcile_catalog(
-    store: Store, cluster: Cluster, catalog: str, pulse: Pulse, apply_changes: bool
-) -> None:
-    """One run: reads the catalog, makes the plan, applies it or only previews it,
-    and records how it went."""
+    cluster: Cluster, role_declaration: RoleDeclaration, catalog: Catalog
+) -> ReconcileCatalogResult:
+    """The catalog level: the schemas and privileges in one catalog. The roles must be
+    there already."""
     started_at = datetime.now(UTC)
-    summary: PlanSummary | None = None
+    plan: Plan | None = None
     error: str | None = None
-    outcome = RunOutcome.FAILED
     try:
-        with cluster.connect(catalog=catalog) as connection:
-            declaration = store.declaration(cluster=cluster)
+        with cluster.connect(catalog=catalog.name) as connection:
             state = read_cluster_state(
-                names=declaration.role_names, connection=connection
+                names=role_declaration.role_names, connection=connection
             )
-            plan = Plan.make(declaration=declaration, state=state)
-            summary = PlanSummary.of(plan=plan)
-            if apply_changes:
-                apply_plan(plan=plan, connection=connection)
-                outcome = RunOutcome.APPLIED
-            else:
-                outcome = RunOutcome.PREVIEWED
-    except (psycopg.Error, OSError, LookupError, TypeError, ValueError) as failure:
-        logger.exception("reconciling %s, catalog %s, failed", cluster.name, catalog)
-        error = failure_message(error=failure)
-        outcome = RunOutcome.FAILED
-        # A failed statement leaves the store's transaction unusable only when it
-        # was the store's; rolling back is harmless otherwise.
-        store.rollback()
-    store.record_run(
-        pulse=pulse,
-        catalog=catalog,
+            plan = Plan.for_catalog(
+                role_declaration=role_declaration, catalog=catalog, state=state
+            )
+            plan.apply(connection=connection)
+    except (psycopg.Error, RuntimeError, ValueError) as exception:
+        logger.exception(
+            "reconciling catalog %s of %s failed", catalog.name, cluster.name
+        )
+        error = failure_message(error=exception)
+    return ReconcileCatalogResult(
+        catalog=catalog.name,
         started_at=started_at,
-        outcome=outcome,
+        finished_at=datetime.now(UTC),
+        success=error is None,
         error=error,
-        plan=summary,
+        plan=None if plan is None else PlanSummary.of(plan=plan),
+    )
+
+
+def drop_undeclared_roles(
+    cluster: Cluster, role_declaration: RoleDeclaration
+) -> DropRoleResult:
+    """The cluster level again: a role can only be dropped after every catalog has
+    taken back its privileges."""
+    started_at = datetime.now(UTC)
+    plan: Plan | None = None
+    error: str | None = None
+    try:
+        with cluster.connect(catalog=_CATALOG_FOR_THE_CLUSTER) as connection:
+            state = read_cluster_state(
+                names=role_declaration.role_names, connection=connection
+            )
+            plan = Plan.for_cleanup(role_declaration=role_declaration, state=state)
+            plan.apply(connection=connection)
+    except (psycopg.Error, RuntimeError, ValueError) as exception:
+        logger.exception("dropping roles of %s failed", cluster.name)
+        error = failure_message(error=exception)
+    return DropRoleResult(
+        started_at=started_at,
+        finished_at=datetime.now(UTC),
+        success=error is None,
+        error=error,
+        plan=None if plan is None else PlanSummary.of(plan=plan),
+    )
+
+
+def preview_cluster(store: Store, cluster: Cluster) -> Steps:
+    """What reconcile_cluster would do now. Only reads the cluster, and records nothing."""
+    cluster_declaration = store.get_cluster_declaration(cluster=cluster)
+    role_declaration = cluster_declaration.role_declaration
+    reconcile_role_result = _preview_roles(
+        cluster=cluster, role_declaration=role_declaration
+    )
+    if not reconcile_role_result.success:
+        return Steps(roles=reconcile_role_result, catalogs=(), cleanup=None)
+    reconcile_catalog_results = tuple(
+        _preview_catalog(
+            cluster=cluster, role_declaration=role_declaration, catalog=catalog
+        )
+        for catalog in cluster_declaration.catalogs
+    )
+    drop_role_result = _preview_drops(
+        cluster=cluster,
+        role_declaration=role_declaration,
+        catalogs=cluster_declaration.catalogs,
+    )
+    return Steps(
+        roles=reconcile_role_result,
+        catalogs=reconcile_catalog_results,
+        cleanup=drop_role_result,
+    )
+
+
+def _preview_roles(
+    cluster: Cluster, role_declaration: RoleDeclaration
+) -> ReconcileRoleResult:
+    started_at = datetime.now(UTC)
+    plan: Plan | None = None
+    error: str | None = None
+    try:
+        with cluster.connect(catalog=_CATALOG_FOR_THE_CLUSTER) as connection:
+            state = read_cluster_state(
+                names=role_declaration.role_names, connection=connection
+            )
+            plan = Plan.for_roles(role_declaration=role_declaration, state=state)
+    except (psycopg.Error, RuntimeError, ValueError) as exception:
+        logger.exception("planning the roles of %s failed", cluster.name)
+        error = failure_message(error=exception)
+    return ReconcileRoleResult(
+        started_at=started_at,
+        finished_at=datetime.now(UTC),
+        success=error is None,
+        error=error,
+        plan=None if plan is None else PlanSummary.of(plan=plan),
+    )
+
+
+def _preview_catalog(
+    cluster: Cluster, role_declaration: RoleDeclaration, catalog: Catalog
+) -> ReconcileCatalogResult:
+    started_at = datetime.now(UTC)
+    plan: Plan | None = None
+    error: str | None = None
+    try:
+        with cluster.connect(catalog=catalog.name) as connection:
+            state = read_cluster_state(
+                names=role_declaration.role_names, connection=connection
+            )
+            plan = Plan.for_catalog(
+                role_declaration=role_declaration, catalog=catalog, state=state
+            )
+    except (psycopg.Error, RuntimeError, ValueError) as exception:
+        logger.exception("planning catalog %s of %s failed", catalog.name, cluster.name)
+        error = failure_message(error=exception)
+    return ReconcileCatalogResult(
+        catalog=catalog.name,
+        started_at=started_at,
+        finished_at=datetime.now(UTC),
+        success=error is None,
+        error=error,
+        plan=None if plan is None else PlanSummary.of(plan=plan),
+    )
+
+
+def _preview_drops(
+    cluster: Cluster, role_declaration: RoleDeclaration, catalogs: Collection[Catalog]
+) -> DropRoleResult:
+    started_at = datetime.now(UTC)
+    plan: Plan | None = None
+    error: str | None = None
+    try:
+        with cluster.connect(catalog=_CATALOG_FOR_THE_CLUSTER) as connection:
+            state = read_cluster_state(
+                names=role_declaration.role_names, connection=connection
+            )
+            plan = Plan.for_cleanup(
+                role_declaration=role_declaration,
+                state=state,
+                # They have taken back nothing yet.
+                cleared_catalogs=[catalog.name for catalog in catalogs],
+            )
+    except (psycopg.Error, RuntimeError, ValueError) as exception:
+        logger.exception("planning the dropped roles of %s failed", cluster.name)
+        error = failure_message(error=exception)
+    return DropRoleResult(
+        started_at=started_at,
+        finished_at=datetime.now(UTC),
+        success=error is None,
+        error=error,
+        plan=None if plan is None else PlanSummary.of(plan=plan),
     )

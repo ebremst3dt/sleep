@@ -98,11 +98,11 @@
 		selected && open ? `--cluster ${open.name}\n--role ${names.short(selected.name)}\n  ` : ''
 	);
 	const applies = $derived(
-		!open?.apply_changes
+		!open
 			? ''
-			: open.pulse_minutes === null
+			: open.reconcile_minutes === null
 				? 'What is saved reaches the cluster the next time someone starts a reconcile: its timer is off.'
-				: `What is saved reaches the cluster at the next reconcile, every ${open.pulse_minutes} minutes.`
+				: `What is saved reaches the cluster at the next reconcile, every ${open.reconcile_minutes} minutes.`
 	);
 </script>
 

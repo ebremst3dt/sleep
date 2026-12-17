@@ -10,6 +10,15 @@ from psycopg import sql
 CREATE_TABLES: LiteralString = """
 CREATE SCHEMA IF NOT EXISTS {schema};
 
+-- The column had another name in an older store.
+DO $$
+BEGIN
+    ALTER TABLE {schema}.cluster RENAME COLUMN pulse_minutes TO reconcile_minutes;
+EXCEPTION
+    WHEN undefined_table OR undefined_column THEN NULL;
+END
+$$;
+
 -- One managed cluster of a platform, and where it is reached: the host, or the directory of its
 -- socket, and the port. The user and password are not stored.
 CREATE TABLE IF NOT EXISTS {schema}.cluster (
@@ -19,12 +28,9 @@ CREATE TABLE IF NOT EXISTS {schema}.cluster (
     platform text NOT NULL,
     host text NOT NULL,
     port integer NOT NULL,
-    -- Whether a pulse applies the plan it makes for the cluster. When false the plan
-    -- is only recorded, so that someone can look at it first.
-    apply_changes boolean NOT NULL DEFAULT false,
-    -- How many minutes pass between two pulses of the cluster. NULL = the timer is
+    -- How many minutes pass between two reconciles of the cluster. NULL = the timer is
     -- off for it.
-    pulse_minutes integer CHECK (pulse_minutes BETWEEN 5 AND 1440)
+    reconcile_minutes integer CHECK (reconcile_minutes BETWEEN 5 AND 1440)
 );
 
 -- postgres.role.Role, one row per declared role.
@@ -125,31 +131,36 @@ CREATE TABLE IF NOT EXISTS {schema}.privilege_grant (
     FOREIGN KEY (cluster, grantee) REFERENCES {schema}.role ON DELETE CASCADE
 );
 
--- One time the app reconciled a cluster: every catalog that is declared for it.
-CREATE TABLE IF NOT EXISTS {schema}.pulse (
+-- store.results.ReconcileClusterResult: one time the app reconciled a cluster.
+CREATE TABLE IF NOT EXISTS {schema}.reconcile_result (
     id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     cluster text NOT NULL REFERENCES {schema}.cluster ON DELETE CASCADE,
-    started_at timestamptz NOT NULL DEFAULT clock_timestamp(),
-    -- NULL = it is still running, or the app stopped in the middle of it.
-    finished_at timestamptz
+    started_at timestamptz NOT NULL,
+    finished_at timestamptz NOT NULL
 );
 
--- One reconcile of one catalog of the pulse's cluster.
-CREATE TABLE IF NOT EXISTS {schema}.run (
+-- store.results.Result: one step of it.
+CREATE TABLE IF NOT EXISTS {schema}.reconcile_step (
     id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    pulse bigint NOT NULL REFERENCES {schema}.pulse ON DELETE CASCADE,
-    catalog text NOT NULL,
+    reconcile_result bigint NOT NULL
+        REFERENCES {schema}.reconcile_result ON DELETE CASCADE,
+    -- store.results.StepPart
+    part text NOT NULL CHECK (part IN ('roles', 'catalog', 'cleanup')),
+    -- The catalog the step is for. NULL = it is for the cluster.
+    catalog text,
     started_at timestamptz NOT NULL,
     finished_at timestamptz NOT NULL,
-    -- store.runs.RunOutcome
-    outcome text NOT NULL CHECK (outcome IN ('applied', 'previewed', 'failed')),
+    success boolean NOT NULL,
     -- Why it failed. NULL = it did not.
     error text,
     -- reconciling.planning.summary.PlanSummary as JSON. NULL = it failed before
     -- there was a plan.
     plan jsonb,
-    CHECK ((outcome = 'failed') = (error IS NOT NULL))
+    CHECK ((part = 'catalog') = (catalog IS NOT NULL)),
+    CHECK (success = (error IS NULL))
 );
+CREATE INDEX IF NOT EXISTS reconcile_step_result
+    ON {schema}.reconcile_step (reconcile_result);
 """
 
 

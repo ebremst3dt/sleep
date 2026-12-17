@@ -17,18 +17,15 @@ from config import Config
 from logs import setup_logging
 from postgres.cluster import Cluster
 from postgres.role import Role, RoleName
-from reconciling.apply import apply_plan, failure_message
-from reconciling.planning.plan import Plan
-from reconciling.planning.summary import DryRun, PlanSummary
-from reconciling.reading.read import read_cluster_state
 from reconciling.reconcile import (
+    preview_cluster,
     reconcile_cluster,
     reconcile_platform,
     record_unreachable_cluster,
 )
 from store.clusters_file import managed_cluster, managed_clusters
 from store.declaration import Platform, ClusterSettings
-from store.runs import Pulse, Run
+from store.results import ReconcileClusterResult, Steps
 from store.store import Store
 
 logger = logging.getLogger(__name__)
@@ -38,30 +35,30 @@ logger = logging.getLogger(__name__)
 _SECONDS_BETWEEN_CHECKS = 60
 
 
-def _pulse_due_clusters() -> None:
+def _reconcile_due_clusters() -> None:
     # The config is made each time, because the platform's name can change.
     with Store.connect(config=Config()) as store:
         reconcile_platform(store=store, clusters=managed_clusters(store=store))
 
 
-async def _pulse_forever() -> None:
+async def _reconcile_forever() -> None:
     while True:
         try:
-            await asyncio.to_thread(_pulse_due_clusters)
+            await asyncio.to_thread(_reconcile_due_clusters)
         except Exception:
             # Such as a store that cannot be reached: try again at the next check.
-            logger.exception("pulsing the clusters that were due failed")
+            logger.exception("reconciling the clusters that were due failed")
         await asyncio.sleep(_SECONDS_BETWEEN_CHECKS)
 
 
 @asynccontextmanager
 async def _lifespan(app: FastAPI) -> AsyncGenerator[None]:
     setup_logging(config=Config())
-    pulsing = asyncio.create_task(_pulse_forever())
+    timer = asyncio.create_task(_reconcile_forever())
     yield
-    pulsing.cancel()
+    timer.cancel()
     with suppress(asyncio.CancelledError):
-        await pulsing
+        await timer
 
 
 app = FastAPI(title="rolekeeper", lifespan=_lifespan)
@@ -96,34 +93,16 @@ def list_clusters() -> list[ClusterSettings]:
         return store.all_settings()
 
 
-@app.put("/clusters/{cluster_name}/apply-changes")
-def put_apply_changes(cluster_name: str, apply: bool) -> ClusterSettings:
-    """Whether a pulse applies the plan it makes for the cluster, or only records
-    it. A cluster starts with it off."""
-    config = Config()
-    with Store.connect(config=config) as store:
-        if not store.set_apply_changes(
-            cluster=cluster_name,
-            apply=apply,
-        ):
-            raise HTTPException(
-                404,
-                f"platform {config.platform_name!r} has no cluster named "
-                f"{cluster_name!r}",
-            )
-        return _cluster_settings(store=store, name=cluster_name)
-
-
-@app.put("/clusters/{cluster_name}/pulse-interval")
-def put_pulse_interval(
+@app.put("/clusters/{cluster_name}/reconcile-interval")
+def put_reconcile_interval(
     cluster_name: str, minutes: int | None = None
 ) -> ClusterSettings:
-    """How many minutes pass between two pulses of the cluster: from 5 to 1440.
+    """How many minutes pass between two reconciles of the cluster: from 5 to 1440.
     Without minutes the timer is turned off for it."""
     config = Config()
     with Store.connect(config=config) as store:
         try:
-            found = store.set_pulse_minutes(
+            found = store.set_reconcile_minutes(
                 cluster=cluster_name,
                 minutes=minutes,
             )
@@ -207,80 +186,33 @@ def remove_role(cluster_name: str, role_name: str) -> None:
             raise HTTPException(409, str(error)) from error
 
 
-@app.post("/clusters/{cluster_name}/pulses")
-def pulse_now(cluster_name: str) -> list[Run]:
-    """Runs one pulse of the cluster now, whatever its timer says, and returns its
-    runs."""
+@app.post("/clusters/{cluster_name}/reconcile")
+def reconcile_now(cluster_name: str) -> ReconcileClusterResult:
+    """Reconciles the cluster now, whatever its timer says."""
     with Store.connect(config=Config()) as store:
         _cluster_settings(store=store, name=cluster_name)
         try:
             cluster = managed_cluster(store=store, name=cluster_name)
         except (OSError, LookupError, ValueError) as error:
-            pulse = record_unreachable_cluster(
+            return record_unreachable_cluster(
                 store=store, cluster=cluster_name, error=error
             )
-        else:
-            pulse = reconcile_cluster(store=store, cluster=cluster)
-        return store.runs(limit=1000, pulse=pulse.id)
+        return reconcile_cluster(store=store, cluster=cluster)
 
 
-@app.get("/clusters/{cluster_name}/catalogs/{catalog}/plan")
-def plan_catalog(cluster_name: str, catalog: str) -> PlanSummary:
-    """What the next reconcile of that catalog would do. Changes nothing: the
-    cluster is only read."""
+@app.get("/clusters/{cluster_name}/plan")
+def plan_cluster(cluster_name: str) -> Steps:
+    """What the next reconcile of the cluster would do. Changes nothing: the cluster is
+    only read. It is not recorded."""
     with Store.connect(config=Config()) as store:
         cluster = _managed_cluster(store=store, name=cluster_name)
-        with cluster.connect(catalog=catalog) as connection:
-            plan = _plan(store=store, cluster=cluster, connection=connection)
-    return PlanSummary.of(plan=plan)
+        return preview_cluster(store=store, cluster=cluster)
 
 
-@app.post("/clusters/{cluster_name}/catalogs/{catalog}/dry-run")
-def dry_run_catalog(cluster_name: str, catalog: str) -> DryRun:
-    """Makes the plan for that catalog, runs its changes and rolls them back, which
-    proves that they work in this cluster without changing it. While it runs it
-    holds the same locks as a real apply. It is not recorded as a run."""
-    with Store.connect(config=Config()) as store:
-        cluster = _managed_cluster(store=store, name=cluster_name)
-        with cluster.connect(catalog=catalog) as connection:
-            plan = _plan(store=store, cluster=cluster, connection=connection)
-            try:
-                apply_plan(plan=plan, connection=connection, dry_run=True)
-            except psycopg.Error as error:
-                return DryRun(
-                    plan=PlanSummary.of(plan=plan), error=failure_message(error=error)
-                )
-    return DryRun(plan=PlanSummary.of(plan=plan), error=None)
-
-
-def _plan(store: Store, cluster: Cluster, connection: psycopg.Connection) -> Plan:
-    try:
-        declaration = store.declaration(cluster=cluster)
-        state = read_cluster_state(names=declaration.role_names, connection=connection)
-        return Plan.make(declaration=declaration, state=state)
-    except (TypeError, ValueError) as error:
-        # What is stored breaks a rule, or the plan could not work.
-        raise HTTPException(409, str(error)) from error
-
-
-@app.get("/pulses")
-def list_pulses(cluster: str | None = None, limit: int = 50) -> list[Pulse]:
+@app.get("/reconcile-results")
+def list_reconcile_results(
+    cluster: str | None = None, limit: int = 50
+) -> list[ReconcileClusterResult]:
     """The latest first. Only those of one cluster, when given."""
     with Store.connect(config=Config()) as store:
-        return store.pulses(
-            limit=limit,
-            cluster=cluster,
-        )
-
-
-@app.get("/runs")
-def list_runs(
-    cluster: str | None = None, pulse: int | None = None, limit: int = 50
-) -> list[Run]:
-    """The latest first. Only those of one cluster, or of one pulse, when given."""
-    with Store.connect(config=Config()) as store:
-        return store.runs(
-            limit=limit,
-            cluster=cluster,
-            pulse=pulse,
-        )
+        return store.reconcile_cluster_results(limit=limit, cluster=cluster)

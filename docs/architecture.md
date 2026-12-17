@@ -19,7 +19,7 @@ flowchart TD
     subgraph rolekeeper ["rolekeeper"]
         api["API<br/>FastAPI, api/<br/>has no login"]
         timer["Timer<br/>one for each cluster"]
-        reconcile["Reconcile<br/>read, plan, apply"]
+        reconcile["Reconcile<br/>roles, then each catalog, then cleanup"]
         api -- "run now" --> reconcile
         timer --> reconcile
     end
@@ -49,7 +49,7 @@ flowchart TD
   [reconcile](reconcile.md) carries it out.
 - What is in a cluster is read each time, and is not stored. A change that someone makes directly in
   it is found at the next reconcile.
-- Nothing is changed in a cluster until [applying is turned on](setup.md#4-turn-on-applying) for it.
+- A new cluster is changed at its first reconcile. [Look at its plan first](setup.md#4-look-at-the-plan-of-a-new-cluster).
 - The API has no login, so only the backend may be able to reach it.
 
 ## What configures each program
@@ -62,7 +62,7 @@ flowchart LR
     subgraph for_rolekeeper ["Only rolekeeper"]
         r_store["<b>Its own tables</b><br/><b>PGHOST, PGDATABASE, PGUSER</b><br/><b>PGPASSWORD or PGPASSFILE</b><br/>PGPORT, PGSSLMODE<br/>RK_STORE_SCHEMA"]
         r_clusters["<b>What it manages</b><br/><b>RK_CLUSTERS_FILE</b><br/>RK_PLATFORM_NAME, or _FILE<br/>RK_POSTGRES_VERSION"]
-        r_reconcile["<b>How it reconciles</b><br/>RK_PULSE_MINUTES<br/>RK_CREATE_SCHEMAS<br/>RK_ALLOW_PUBLIC<br/>RK_COMPARE_ROLE_COMMENTS<br/>RK_COMPARE_ROLE_SETTINGS"]
+        r_reconcile["<b>How it reconciles</b><br/>RK_RECONCILE_MINUTES<br/>RK_CREATE_SCHEMAS<br/>RK_ALLOW_PUBLIC<br/>RK_COMPARE_ROLE_COMMENTS<br/>RK_COMPARE_ROLE_SETTINGS"]
         r_log["<b>Logging</b><br/>RK_DEBUG<br/>RK_DEBUG_READ, _PLAN, _APPLY"]
     end
 

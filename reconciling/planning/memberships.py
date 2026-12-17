@@ -1,19 +1,19 @@
 from __future__ import annotations
 import logging
-from postgres.cluster import ClusterDeclaration
+from postgres.cluster import RoleDeclaration
 from reconciling.change import AddMembership, RemoveMembership
-from reconciling.planning.roles import undroppable_roles
+from reconciling.planning.roles import undeclared_roles
 from reconciling.state import ClusterState
 
 logger = logging.getLogger(__name__)
 
 
 def plan_membership_additions(
-    declaration: ClusterDeclaration, state: ClusterState
+    role_declaration: RoleDeclaration, state: ClusterState
 ) -> list[AddMembership]:
     """Only for roles that exist: creating a role sets its memberships."""
     changes: list[AddMembership] = []
-    for role in declaration.roles_in_creation_order():
+    for role in role_declaration.roles_in_creation_order():
         existing_role = state.roles.get(role.name)
         if existing_role is None:
             continue
@@ -26,21 +26,15 @@ def plan_membership_additions(
 
 
 def plan_membership_removals(
-    declaration: ClusterDeclaration, state: ClusterState
+    role_declaration: RoleDeclaration, state: ClusterState
 ) -> list[RemoveMembership]:
     """The memberships that declared roles have and should not, and every membership
-    of an undeclared role that cannot be dropped, which locks it out. Not those of
-    an undeclared role that is dropped: DROP ROLE ends them."""
-    declared_roles = {role.name: role for role in declaration.roles}
-    undroppable = undroppable_roles(declaration=declaration, state=state)
+    of an undeclared role."""
+    declared_roles = {role.name: role for role in role_declaration.roles}
+    undeclared = undeclared_roles(role_declaration=role_declaration, state=state)
     changes: list[RemoveMembership] = []
     for member, existing_role in sorted(state.roles.items()):
-        if member in declared_roles:
-            keep = declared_roles[member].member_of
-        elif member in undroppable:
-            keep = ()
-        else:
-            continue
+        keep = () if member in undeclared else declared_roles[member].member_of
         for parent in sorted(existing_role.member_of):
             if parent in keep:
                 continue

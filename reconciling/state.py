@@ -53,9 +53,11 @@ class ClusterState:
     # the schema, such as "table raw.orders". What it owns in another catalog is only
     # "objects in catalog X". A role that owns nothing is not in here.
     owned_objects: dict[RoleName, tuple[str, ...]]
-    # pg_shdepend says the role holds privileges in a catalog other than the
-    # connected one.
-    roles_used_in_other_catalogs: frozenset[RoleName]
+    # The part of owned_objects that is in the connected catalog.
+    owned_in_catalog: dict[RoleName, tuple[str, ...]]
+    # pg_shdepend, by rolname: the catalogs, the connected one too, that each role owns
+    # something or holds a privilege in. Not for a privilege on a catalog itself.
+    catalogs_used: dict[RoleName, frozenset[str]]
     # rolname of every other role, to tell whether a role that a declaration points
     # at exists: those outside the environment, and those in it whose name does
     # not pass require_role_name.

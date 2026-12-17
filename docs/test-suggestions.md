@@ -16,7 +16,7 @@ access they should have, or a password leaks.
 
 ## U: Python without PostgreSQL
 
-Fast, so they can run at every commit. `Plan.make` needs no connection: it compares what is
+Fast, so they can run at every commit. `Plan` needs no connection: it compares what is
 declared with a state, and the test can make up both.
 
 ### Names and rules
@@ -72,7 +72,7 @@ Each run starts an empty PostgreSQL in Docker and throws it away.
 - [ ] **P4 New tables get the grants too.** The pipeline creates a table after the apply, and
   a reader can read it.
 - [ ] **P5 ★ If one statement fails, nothing is applied.**
-- [ ] **P6 ★ A dry run changes nothing, and neither does a cluster with applying off.**
+- [ ] **P6 ★ Looking at a plan changes nothing.**
 - [ ] **P7 A role made by hand and a grant made by hand are taken away.**
 
 ### The store

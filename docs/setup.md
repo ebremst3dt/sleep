@@ -42,8 +42,8 @@ reports = host=reports.example.com port=5432 user=rolekeeper password=secret
   in the password are percent-encoded: `@` is `%40`, `/` is `%2F`, `#` is `%23`, `%` is `%25`.
 - A `#` after a URI is not a comment.
 
-A new line is picked up within a minute, and its cluster starts with
-[applying off](#4-turn-on-applying). If any line is wrong, no cluster is reconciled until it is
+A new line is picked up within a minute, and its cluster is reconciled at once, unless its timer
+[starts off](#4-look-at-the-plan-of-a-new-cluster). If any line is wrong, no cluster is reconciled until it is
 corrected; the log says which line. More about [this file](store.md#the-clusters-file).
 
 ### Admins
@@ -114,7 +114,7 @@ program from starting. A variable that is empty counts as not set, here and for 
 | `RK_ENVIRONMENT_SLUG` | `dev_` | Such as `prod_`, with the underscore. Part of every role name. |
 | `RK_HUMAN_SLUG` | `human_` | With the underscore. Starts a person's name. |
 | `RK_SERVICE_ACCOUNT_SLUG` | `serviceacc_` | With the underscore. Starts a program's name. |
-| `RK_PULSE_MINUTES` | `10` | `5` to `1440`, or `0` for off. How often a new cluster is reconciled. |
+| `RK_RECONCILE_MINUTES` | `10` | `5` to `1440`, or `0` for off. How often a new cluster is reconciled. |
 | `RK_CREATE_SCHEMAS` | `false` | `true` or `false`: whether a declared schema that is missing is created. |
 | `RK_ALLOW_PUBLIC` | `true` | `true` or `false`: whether anything may be [granted to PUBLIC](public-schemas.md). |
 | `RK_COMPARE_ROLE_COMMENTS` | `false` | `true` or `false`: whether a changed comment reaches a role that exists. |
@@ -168,7 +168,7 @@ file that a variable names. Everything else takes a restart, which is a few seco
 | `RK_PLATFORM_SHORT_NAME_FILE` | Yes, but do not | It is part of every role name, so the roles that exist no longer match. |
 | `RK_ENVIRONMENT_SLUG`, `RK_HUMAN_SLUG`, `RK_SERVICE_ACCOUNT_SLUG` | No | The same: choose them once. |
 | `RK_STORE_SCHEMA`, `POME_SCHEMA` | No | It is where the data is. With another name the app starts empty. |
-| `RK_PULSE_MINUTES` | No | Only for new clusters. Each cluster has its own, which the [API](api.md) changes at once. |
+| `RK_RECONCILE_MINUTES` | No | Only for new clusters. Each cluster has its own, which the [API](api.md) changes at once. |
 | `RK_CREATE_SCHEMAS`, `RK_ALLOW_PUBLIC`, `RK_COMPARE_ROLE_COMMENTS`, `RK_COMPARE_ROLE_SETTINGS` | No | Changes what the next reconcile does. |
 | `RK_DEBUG`, `RK_DEBUG_READ`, `RK_DEBUG_PLAN`, `RK_DEBUG_APPLY` | No | |
 | `RK_POSTGRES_VERSION` | No | |
@@ -266,14 +266,16 @@ audience (`aud`), which in Keycloak takes an audience mapper, and the HSA-ID in 
 `POME_OIDC_ID_CLAIM` names. That is `preferred_username` unless it is set; a realm with SITHS can have
 it in another one, such as `employeeHsaId`. With the wrong claim nobody is an admin.
 
-### 4. Turn on applying
+### 4. Look at the plan of a new cluster
 
-A new cluster is only looked at: what would be done is recorded, and nothing is changed. Look at
-the latest plan, then turn applying on for the cluster:
+A new cluster is reconciled within a minute, and its first reconcile drops every role that starts
+with the [prefix](roles.md#names) of the cluster and is not declared. To look first, set
+`RK_RECONCILE_MINUTES` to `0` before the cluster is added to the file, so that it starts with its
+timer off. Look at the plan, then turn the timer on:
 
 ```sh
-curl 'http://127.0.0.1:8000/runs?cluster=main&limit=1'
-curl -X PUT 'http://127.0.0.1:8000/clusters/main/apply-changes?apply=true'
+curl 'http://127.0.0.1:8000/clusters/main/plan'
+curl -X PUT 'http://127.0.0.1:8000/clusters/main/reconcile-interval?minutes=10'
 ```
 
 ## What the app does not do yet

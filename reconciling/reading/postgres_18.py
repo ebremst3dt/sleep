@@ -15,7 +15,7 @@ from __future__ import annotations
 # rolsuper, rolinherit, rolcreaterole, rolcreatedb, rolcanlogin, rolreplication,
 # rolbypassrls, rolconnlimit, rolvaliduntil as seconds since 1970 or NULL for never,
 # comment or NULL, rolconfig as an array of name=value or NULL,
-# is used in a catalog other than the connected one).
+# the catalogs it owns something or holds a privilege in).
 ROLES = """
     SELECT
         role.rolname,
@@ -34,23 +34,19 @@ ROLES = """
         END,
         shobj_description(role.oid, 'pg_authid'),
         role.rolconfig,
-        EXISTS (
-            SELECT
+        ARRAY(
+            SELECT DISTINCT database.datname::text
             FROM pg_shdepend AS dependency
+            JOIN pg_database AS database ON database.oid = dependency.dbid
             WHERE dependency.refclassid = 'pg_authid'::regclass
                 AND dependency.refobjid = role.oid
-                AND dependency.dbid <> 0
-                AND dependency.dbid <> (
-                    SELECT oid
-                    FROM pg_database
-                    WHERE datname = current_database()
-                )
         )
     FROM pg_roles AS role
     WHERE starts_with(role.rolname, %(prefix)s)
 """
 
-# pg_shdepend, for owners in the environment: (rolname, what it owns). An object in
+# pg_shdepend, for owners in the environment: (rolname, what it owns, whether that is
+# in the connected catalog). An object in
 # the connected catalog, or one that belongs to no catalog, such as a catalog
 # itself, is its type and its name with the schema, from pg_identify_object, such
 # as "table raw.orders". Objects
@@ -68,7 +64,8 @@ OWNED_OBJECTS = """
                     ) AS object
                 )
             ELSE 'objects in catalog ' || database.datname
-        END
+        END,
+        coalesce(database.datname = current_database(), false)
     FROM pg_shdepend AS dependency
     JOIN pg_roles AS role ON role.oid = dependency.refobjid
     LEFT JOIN pg_database AS database ON database.oid = dependency.dbid

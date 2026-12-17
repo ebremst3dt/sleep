@@ -21,20 +21,17 @@ of its own: every route below is about those.
 | Route | What it returns |
 | --- | --- |
 | `GET /platform` | The platform's name and its clusters. |
-| `GET /clusters` | The platform's clusters: name, host, port, whether their changes are applied, and their pulse timer. |
-| `PUT /clusters/{cluster}/apply-changes?apply=true` | Turns applying on or off for the cluster. Returns the cluster. |
-| `PUT /clusters/{cluster}/pulse-interval?minutes=15` | Sets the cluster's pulse timer, from 5 to 1440 minutes. Without `minutes` the timer is turned off. Returns the cluster. |
+| `GET /clusters` | The platform's clusters: name, host, port and their timer. |
+| `PUT /clusters/{cluster}/reconcile-interval?minutes=15` | Sets the cluster's timer, from 5 to 1440 minutes. Without `minutes` the timer is turned off. Returns the cluster. |
 | `GET /clusters/{cluster}/roles` | The roles that are declared for the cluster. |
 | `PUT /clusters/{cluster}/roles` | The same as below for a list of roles: all are saved, or none. Roles that are not in the list are left alone. Returns the roles. |
 | `PUT /clusters/{cluster}/roles/{role}` | Declares the role, or replaces what is declared for it. Returns the role. |
 | `DELETE /clusters/{cluster}/roles/{role}` | Takes the role out of the declaration, with its memberships and grants. Returns nothing, with status `204`. |
-| `POST /clusters/{cluster}/pulses` | Runs one pulse of the cluster now, whatever its timer says, and returns its runs. |
-| `GET /clusters/{cluster}/catalogs/{catalog}/plan` | What the next [reconcile](reconcile.md) of that catalog would do. The cluster is only read. |
-| `POST /clusters/{cluster}/catalogs/{catalog}/dry-run` | Makes the plan, runs its changes and rolls them back. Returns the plan, and the error if PostgreSQL refused a change. |
-| `GET /pulses?cluster=&limit=50` | The latest pulses, of one cluster when given, with when each started and finished. |
-| `GET /runs?cluster=&pulse=&limit=50` | The latest runs, of one cluster or one pulse when given. |
+| `POST /clusters/{cluster}/reconcile` | Reconciles the cluster now, whatever its timer says, and returns how each [step](#reconciles) went. |
+| `GET /clusters/{cluster}/plan` | What the next reconcile of the cluster would do: a [plan](reconcile.md) for each step. The cluster is only read. |
+| `GET /reconcile-results?cluster=&limit=50` | How the latest [reconciles](#reconciles) went, of one cluster when given. |
 
-A plan comes back like this:
+The plan of a step comes back like this:
 
 ```json
 {
@@ -42,7 +39,7 @@ A plan comes back like this:
   "port": 5432,
   "catalog": "warehouse",
   "changes": [
-    {"kind": "+", "description": "create role slp_local_dev_human_bob", "catalog": null},
+    {"kind": "+", "description": "grant USAGE on schema raw to slp_local_dev_warehouse_raw_read", "catalog": "warehouse"},
     {"kind": "-", "description": "revoke CONNECT on catalog warehouse from slp_local_dev_leftover", "catalog": "warehouse"}
   ],
   "orphaned_roles": [
@@ -54,15 +51,18 @@ A plan comes back like this:
 }
 ```
 
-`kind` is `+`, `-` or `~`, as in the plan's text. A change with no catalog is to the
-cluster's roles or memberships. The SQL statements are left out, because they can
+`kind` is `+`, `-` or `~`, as in the plan's text. `catalog` is `null` in the plans of the steps
+`roles` and `cleanup`, whose changes are to the cluster's roles and memberships. The SQL statements are left out, because they can
 hold a password hash.
 
 | Status | When |
 | --- | --- |
 | `404` | The platform has no cluster of that name, or the role to delete is not declared. |
-| `422` | Pulse minutes outside 5 to 1440, or a role with a field that is not valid, with `hashed_password`, or with another name than the one in the path. |
-| `409` | What is stored breaks a rule, or the plan could not work, such as a catalog that is not declared. Also an edit that would break a rule, which is then not saved. The message says which. |
+| `422` | Reconcile minutes outside 5 to 1440, or a role with a field that is not valid, with `hashed_password`, or with another name than the one in the path. |
+| `409` | The edit would break a rule, so it is not saved. Also the plan of a cluster that there is no way to connect to, such as one that is not in the [clusters file](store.md#the-clusters-file). The message says which. |
+
+A plan that fails is not an error status: the [step](#reconciles) that failed says
+why, such as a cluster that does not answer.
 
 ## Roles
 
@@ -99,27 +99,23 @@ is refused with `409`. Only a schema's write role is in its read role without on
 a time zone. An ended membership stays in the
 declaration, and [a plan leaves it out](reconcile.md#memberships-that-end).
 
-An edit only changes the store. It reaches the cluster at its next reconcile, when
-applying is on for the cluster. A deleted role is then dropped from the cluster. A
+An edit only changes the store. It reaches the cluster at its next reconcile. A deleted role is then dropped from the cluster. A
 role that is the declared owner of a schema cannot be deleted: the store would delete
-the schema's declaration with it.
+the schema's declaration with it. Nor can the only table creator of a schema that has no owner.
 
-## Dry run
+## Plan
 
-A dry run goes one step further than the plan: it runs every change in a
-transaction and rolls it back. That shows what a plan cannot, such as a change
-PostgreSQL refuses because the app's own role lacks a permission. Nothing is
-changed, and it is not recorded as a run. While it runs it holds the same locks as
-a real apply.
+`GET /clusters/{cluster}/plan` returns what the next reconcile would do, as `roles`, `catalogs` and
+`cleanup` in the form of a [reconcile's result](#reconciles). Nothing is changed or recorded, so there is no
+`id`.
 
-```json
-{
-  "plan": {},
-  "error": "permission denied to create role in change 1 of 3: create role slp_local_dev_human_bob"
-}
+A plan cannot tell whether PostgreSQL will accept the changes, such as when the app's own role lacks
+a permission. That is found out in the reconcile: the step then has `success` as `false`, none of its changes are
+made, and it has both the plan and the error:
+
+```text
+permission denied to create role in change 1 of 3: create role slp_local_dev_human_bob
 ```
-
-`plan` is in the form shown above. `error` is `null` when every change ran.
 
 ## How an edit reaches a cluster
 
@@ -131,76 +127,108 @@ back from it.
 flowchart TD
     web["Web app"]
     api["API routes"]
-    store[("Store: the declaration, the pulses and the runs")]
+    store[("Store: the declaration and the results")]
     subgraph loop["Reconcile, once a minute"]
         platform["reconcile_platform: every cluster that is due"]
-        cluster["reconcile_cluster: one pulse, each declared catalog"]
-        catalog["reconcile_catalog: one run"]
-        platform --> cluster --> catalog
+        cluster["reconcile_cluster: one cluster"]
+        roles["1. reconcile_roles"]
+        catalogs["2. reconcile_catalog, for each declared catalog"]
+        cleanup["3. drop_undeclared_roles"]
+        platform --> cluster --> roles --> catalogs --> cleanup
     end
     managed[("Managed cluster")]
 
     web -- "edits and reads" --> api
     api -- "writes the declaration" --> store
     store -- "clusters that are due" --> platform
-    store -- "declared catalogs" --> cluster
-    store -- "the declaration" --> catalog
-    managed -- "current state" --> catalog
-    catalog -- "applies the plan" --> managed
-    catalog -- "records the run and its plan" --> store
-    store -- "plans, pulses and runs" --> api
+    store -- "the declaration" --> cluster
+    cluster -- "saves the result, with the plan of each step" --> store
+    managed -- "current state, to each step" --> loop
+    loop -- "applies the plan of each step" --> managed
+    store -- "results" --> api
 ```
 
-The plan is not passed in anywhere. `reconcile_catalog` makes it from the
-declaration and the catalog's current state, each time.
+The plan is not passed in anywhere. Each step makes its own from the declaration and the
+cluster's current state. The declaration is loaded once, when the reconcile starts, so an edit
+during a reconcile waits for the next one.
 
 Only roles can be edited through the API so far. The rest of the declaration is
-written with `save_declaration`: see [store](store.md).
+written with `save_cluster_declaration`: see [store](store.md).
 
-## Pulses and runs
+## Reconciles
 
-A pulse is one time the API reconciles one cluster. Each cluster has its own timer,
-`pulse_minutes`: how many minutes pass between two of its pulses, from 5 to 1440,
-which is once a day. A cluster whose timer is off gets a pulse only when one is
-asked for with `POST /clusters/{cluster}/pulses`.
+A reconcile is one time the API reconciles one cluster. Each cluster has its own timer,
+`reconcile_minutes`: how many minutes pass between two of its reconciles, from 5 to 1440,
+which is once a day. A cluster whose timer is off is only reconciled when that is
+asked for with `POST /clusters/{cluster}/reconcile`.
 
-A cluster that is new in the store gets the `pulse_minutes` of the
+A cluster that is new in the store gets the `reconcile_minutes` of the
 [config](../README.md#configuration), 10 unless set.
 
-Once a minute the API looks at the timers. A cluster is due when its latest pulse
-started at least its `pulse_minutes` ago, or when it never had one. That is read
-from the stored pulses, so restarting the API does not start every cluster again.
+Once a minute the API looks at the timers. A cluster is due when its latest reconcile
+started at least its `reconcile_minutes` ago, or when it never had one. That is read
+from the stored results, so restarting the API does not start every cluster again.
 
-In a pulse, each catalog that is declared for the cluster gets a run: the cluster
-is read, the plan is made, and the run is stored with the plan. A cluster that
-declares no catalog gets one run, connected to the catalog `postgres`, for its
-roles and memberships.
+A reconcile has three parts, in this order. Each step reads the cluster, makes its plan and
+applies it. The changes of a step are one transaction.
 
-| Outcome of a run | What happened |
-| --- | --- |
-| `previewed` | The plan was only recorded. This is what a cluster starts with. |
-| `applied` | The plan's changes were committed, all of them or none. A plan with no changes is also `applied`. |
-| `failed` | Nothing was changed. `error` says why, and `plan` is empty when it failed before there was one. |
+| Part | What it does | Connected to |
+| --- | --- | --- |
+| `roles` | Creates and alters roles, adds and removes memberships, and locks the roles that are not declared. | `postgres` |
+| `catalogs` | One step for each declared catalog: its schemas, grants and revokes. Takes back what roles that are not declared hold there. | That catalog |
+| `cleanup` | Drops the roles that are not declared, now that no catalog needs them. | `postgres` |
 
-A new cluster is only previewed, because its first plan removes every role of the
-environment that is not declared. Look at the plan, then turn applying on with
-`PUT /clusters/{cluster}/apply-changes?apply=true`.
+When `roles` fails, the rest is skipped, because it needs the roles: `catalogs` is then empty and
+`cleanup` is `null`. When one catalog fails, the other catalogs and the cleanup still go on. New
+roles then lack their grants in that catalog until a later reconcile succeeds.
 
-A run comes back like this, with `plan` in the form shown above:
+Each step has `success`. When it is `true`, the plan's changes were committed, all of them or none. A
+plan with no changes is also a success. When it is `false`, nothing was changed: `error` says why, and
+`plan` is `null` when it failed before there was one. In a [plan](#plan), `true` only means that the
+plan could be made.
+
+The first reconcile of a new cluster already applies its plans: it removes every role of the
+environment that is not declared. See [setup](setup.md#4-look-at-the-plan-of-a-new-cluster) for how
+to look at the plan first.
+
+The result of a reconcile comes back like this, with each `plan` in the form shown above:
 
 ```json
 {
   "id": 2,
-  "pulse": 2,
-  "cluster": "local",
-  "catalog": "warehouse",
+  "cluster": "main",
   "started_at": "2026-12-14T13:28:03.134498+01:00",
-  "finished_at": "2026-12-14T13:28:03.149477+01:00",
-  "outcome": "applied",
-  "error": null,
-  "plan": {}
+  "finished_at": "2026-12-14T13:28:03.249477+01:00",
+  "roles": {
+    "started_at": "2026-12-14T13:28:03.136120+01:00",
+    "finished_at": "2026-12-14T13:28:03.171208+01:00",
+    "success": true,
+    "error": null,
+    "plan": {}
+  },
+  "catalogs": [
+    {
+      "started_at": "2026-12-14T13:28:03.173004+01:00",
+      "finished_at": "2026-12-14T13:28:03.210931+01:00",
+      "success": true,
+      "error": null,
+      "plan": {},
+      "catalog": "warehouse"
+    }
+  ],
+  "cleanup": {
+    "started_at": "2026-12-14T13:28:03.212377+01:00",
+    "finished_at": "2026-12-14T13:28:03.247102+01:00",
+    "success": true,
+    "error": null,
+    "plan": {}
+  }
 }
 ```
+
+A reconcile is stored when it has finished, so one that is going on is not returned. If the API or
+the store stops in the middle of one, what it changed in the cluster stays, but it is only in the
+log, and the cluster is reconciled again at the next check.
 
 ## Connections
 

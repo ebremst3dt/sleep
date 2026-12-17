@@ -123,7 +123,7 @@ def read_cluster_state(
             parents_by_member[member] = []
         parents_by_member[member].append(RoleName(parent))
     roles: dict[RoleName, Role] = {}
-    used_in_other_catalogs: set[RoleName] = set()
+    catalogs_used: dict[RoleName, frozenset[str]] = {}
     left_alone: set[str] = set()
     for (
         read_name,
@@ -138,7 +138,7 @@ def read_cluster_state(
         valid_until,
         comment,
         settings,
-        used_elsewhere,
+        used_catalogs,
     ) in _fetch(
         connection=connection, name="ROLES", query=queries.ROLES, parameters=environment
     ):
@@ -172,10 +172,10 @@ def read_cluster_state(
             member_of=tuple(parents_by_member.get(name, ())),
             comment=comment,
         )
-        if used_elsewhere:
-            used_in_other_catalogs.add(name)
+        catalogs_used[name] = frozenset(used_catalogs)
     owned_objects: dict[RoleName, list[str]] = {}
-    for owner, owned in sorted(
+    owned_in_catalog: dict[RoleName, list[str]] = {}
+    for owner, owned, is_in_catalog in sorted(
         _fetch(
             connection=connection,
             name="OWNED_OBJECTS",
@@ -188,6 +188,11 @@ def read_cluster_state(
         if owner not in owned_objects:
             owned_objects[owner] = []
         owned_objects[owner].append(owned)
+        if not is_in_catalog:
+            continue
+        if owner not in owned_in_catalog:
+            owned_in_catalog[owner] = []
+        owned_in_catalog[owner].append(owned)
     catalog_row = connection.execute(queries.CATALOG).fetchone()
     catalog = "" if catalog_row is None else catalog_row[0]
     catalog_privileges = _held_by_read_roles(
@@ -238,7 +243,10 @@ def read_cluster_state(
         port=connection.info.port,
         roles=roles,
         owned_objects={owner: tuple(owned) for owner, owned in owned_objects.items()},
-        roles_used_in_other_catalogs=frozenset(used_in_other_catalogs),
+        owned_in_catalog={
+            owner: tuple(owned) for owner, owned in owned_in_catalog.items()
+        },
+        catalogs_used=catalogs_used,
         other_roles=frozenset(
             name
             for (name,) in _fetch(

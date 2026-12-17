@@ -19,6 +19,7 @@ from psycopg import sql
 from pydantic import TypeAdapter
 from postgres.cluster import Cluster
 from postgres.role import Role
+from store.results import ReconcileClusterResult
 from store.store import Store
 from tests.browser.cluster import (
     CATALOG,
@@ -42,9 +43,12 @@ class Servers:
 
     def reconcile(self) -> None:
         """Does now what the timer does every few minutes."""
-        runs = _call(method="POST", url=f"{self.rolekeeper}/clusters/local/pulses")
-        assert isinstance(runs, list)
-        assert [(run["outcome"], run["error"]) for run in runs] == [("applied", None)]
+        url = f"{self.rolekeeper}/clusters/local/reconcile"
+        body = _call(method="POST", url=url)
+        result = TypeAdapter(ReconcileClusterResult).validate_python(body)
+        for step in (result.roles, *result.catalogs, result.cleanup):
+            assert step is not None
+            assert (step.success, step.error) == (True, None)
 
     def declared_roles(self) -> list[Role]:
         """What the next reconcile starts from."""
@@ -154,13 +158,15 @@ def running_servers(
             "PGDATABASE": "postgres",
             "RK_PLATFORM_NAME": CONFIG.platform_name,
             "RK_CREATE_SCHEMAS": "true",
-            "RK_PULSE_MINUTES": "0",
+            "RK_RECONCILE_MINUTES": "0",
         }
         with _connect_when_ready(dsn=dsn) as connection:
             store = Store(connection=connection, config=CONFIG)
             store.create_tables()
             store.track_clusters(clusters=[Cluster(name="local", uri=dsn)])
-            store.save_declaration(declaration=example_declaration(people=people))
+            store.save_cluster_declaration(
+                cluster_declaration=example_declaration(people=people)
+            )
         with psycopg.connect(dsn, autocommit=True) as connection:
             for catalog in (CATALOG, OTHER_CATALOG):
                 connection.execute(
@@ -180,10 +186,6 @@ def running_servers(
                     rolekeeper=rolekeeper,
                     pomegrant=pomegrant,
                     cluster=InCluster(dsn=dsn),
-                )
-                _call(
-                    method="PUT",
-                    url=f"{rolekeeper}/clusters/local/apply-changes?apply=true",
                 )
                 servers.reconcile()
                 _create_tables(dsn=dsn)

@@ -236,7 +236,7 @@ not answer, so it may or may not have been made.
 
 Not recorded: what someone puts in their cart, because only they see it, attempts that are
 refused, and what happens outside the GUI. That is calls straight to rolekeeper's API, and the
-[reconciles](api.md#pulses-and-runs) that carry the roles to the cluster.
+[reconciles](api.md#reconciles) that carry the roles to the cluster.
 
 The entries are in the GUI's own tables, and the GUI never changes or removes one. Each has
 its [class](../gui/server/audit.py), and the whole of it in the column `event`.
@@ -311,7 +311,7 @@ with Store.connect(config=CONFIG) as store:
     store.track_clusters(
         clusters=[Cluster.at(name=CLUSTER, host="localhost", port=5432)]
     )
-    store.save_declaration(declaration=example_declaration(connection=store.connection))
+    store.save_cluster_declaration(cluster_declaration=example_declaration(connection=store.connection))
 '
 ```
 

@@ -1,0 +1,84 @@
+from __future__ import annotations
+from dataclasses import dataclass
+from datetime import datetime
+from enum import StrEnum
+from pydantic import TypeAdapter
+from reconciling.planning.summary import PlanSummary
+
+# How the plan of a step is stored.
+PLAN_JSON = TypeAdapter(PlanSummary)
+
+
+class StepPart(StrEnum):
+    """No PostgreSQL equivalent: which part of reconciling a cluster a step is. They
+    come in this order."""
+
+    ROLES = "roles"  # the cluster's roles and memberships
+    CATALOG = "catalog"  # the schemas and privileges in one catalog
+    CLEANUP = "cleanup"  # DROP ROLE, once no catalog needs the role
+
+
+@dataclass(frozen=True, kw_only=True)
+class Result:
+    """No PostgreSQL equivalent: how one step went. Each step has its own class of it."""
+
+    started_at: datetime
+    finished_at: datetime
+    success: bool  # False = nothing was changed
+    error: str | None  # why it failed. None = it did not.
+    plan: PlanSummary | None  # None = it failed before there was a plan
+
+
+@dataclass(frozen=True, kw_only=True)
+class ReconcileRoleResult(Result):
+    """No PostgreSQL equivalent: how the step for the cluster's roles and memberships
+    went."""
+
+
+@dataclass(frozen=True, kw_only=True)
+class ReconcileCatalogResult(Result):
+    """No PostgreSQL equivalent: how the step for one catalog went."""
+
+    catalog: str  # datname: the catalog that was connected to
+
+
+@dataclass(frozen=True, kw_only=True)
+class DropRoleResult(Result):
+    """No PostgreSQL equivalent: how the cleanup went, which drops the roles that are
+    not declared."""
+
+
+@dataclass(frozen=True)
+class Steps:
+    """No PostgreSQL equivalent: what reconciling a cluster would do now. A success is
+    then only that the plan could be made."""
+
+    roles: ReconcileRoleResult  # the cluster's roles and memberships
+    # One for each declared catalog. Empty when the step for the roles failed: the
+    # privileges need the roles.
+    catalogs: tuple[ReconcileCatalogResult, ...]
+    cleanup: DropRoleResult | None  # roles that are dropped. None = the roles failed.
+
+
+@dataclass(frozen=True)
+class ReconcileClusterResult:
+    """No PostgreSQL equivalent: how it went one time the app reconciled a cluster:
+    first its roles, then each catalog that is declared for it, and last the roles to
+    drop."""
+
+    id: int
+    cluster: str  # the app's own name for the cluster
+    started_at: datetime
+    finished_at: datetime
+    # The same as in Steps.
+    roles: ReconcileRoleResult
+    catalogs: tuple[ReconcileCatalogResult, ...]
+    cleanup: DropRoleResult | None
+
+
+@dataclass(frozen=True)
+class ReconcilePlatformResult:
+    """No PostgreSQL equivalent: how one check of the timers went. Not stored itself."""
+
+    # One for each cluster that was due, in the order they were reconciled.
+    clusters: tuple[ReconcileClusterResult, ...]

@@ -689,10 +689,8 @@ export interface components {
             host: string;
             /** Port */
             port: number;
-            /** Apply Changes */
-            apply_changes: boolean;
-            /** Pulse Minutes */
-            pulse_minutes: number | null;
+            /** Reconcile Minutes */
+            reconcile_minutes: number | null;
         };
         /**
          * Decision

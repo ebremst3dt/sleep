@@ -33,7 +33,7 @@ planned with, and taken and returned by the API.
 
 ## When a new class is right
 
-When it is a concept that no existing class describes, such as `Plan`, `Run` or
+When it is a concept that no existing class describes, such as `Plan`, `ReconcileClusterResult` or
 `ClusterSettings`. Search `postgres/`, `reconciling/` and `store/` first. If most of the new
 class's fields are already on an existing one, it is a copy and not a new concept.
 

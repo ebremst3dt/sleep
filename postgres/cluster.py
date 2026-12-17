@@ -58,6 +58,33 @@ class Cluster:
 
 
 @dataclass(frozen=True)
+class RoleDeclaration:
+    """No PostgreSQL equivalent: the part of a ClusterDeclaration that is about roles,
+    which checks it: see ClusterDeclaration.role_declaration."""
+
+    cluster: str  # the Cluster's name, which is part of every role's name
+    config: Config
+    roles: tuple[Role, ...] = ()  # pg_roles
+
+    @property
+    def role_names(self) -> RoleNames:
+        return RoleNames(config=self.config, cluster=self.cluster)
+
+    def roles_in_creation_order(self) -> list[Role]:
+        """A role comes after the roles it is a member of. A role that is only named
+        as a parent, and is not one of this cluster's roles, is left out: it must
+        exist already, for example a role that another cluster declaration makes."""
+        by_name = {role.name: role for role in self.roles}
+        order = TopologicalSorter(
+            {
+                role.name: [name for name in role.member_of if name in by_name]
+                for role in self.roles
+            }
+        ).static_order()
+        return [by_name[name] for name in order]
+
+
+@dataclass(frozen=True)
 class ClusterDeclaration:
     """No PostgreSQL equivalent: what should be in a cluster. Building one checks every
     rule, and needs no connection."""
@@ -87,12 +114,13 @@ class ClusterDeclaration:
         self._require_no_admin_with_access()
 
     @property
-    def role_names(self) -> RoleNames:
-        return RoleNames(config=self.config, cluster=self.name)
+    def role_declaration(self) -> RoleDeclaration:
+        return RoleDeclaration(cluster=self.name, config=self.config, roles=self.roles)
 
     def _require_configured_names(self) -> None:
+        role_names = self.role_declaration.role_names
         for role in self.roles:
-            self.role_names.require(name=role.name, login=role.login)
+            role_names.require(name=role.name, login=role.login)
 
     def _require_role_names(self) -> None:
         for role in self.roles:
@@ -178,23 +206,10 @@ class ClusterDeclaration:
                 return role
         raise ValueError(f"unknown role {name!r}")
 
-    def roles_in_creation_order(self) -> list[Role]:
-        """A role comes after the roles it is a member of. A role that is only named
-        as a parent, and is not one of this cluster's roles, is left out: it must
-        exist already, for example a role that another cluster declaration makes."""
-        by_name = {role.name: role for role in self.roles}
-        order = TopologicalSorter(
-            {
-                role.name: [name for name in role.member_of if name in by_name]
-                for role in self.roles
-            }
-        ).static_order()
-        return [by_name[name] for name in order]
-
     def create_role_statements(self) -> list[sql.Composed]:
         return [
             statement
-            for role in self.roles_in_creation_order()
+            for role in self.role_declaration.roles_in_creation_order()
             for statement in role.create_statements()
         ]
 

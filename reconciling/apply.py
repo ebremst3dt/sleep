@@ -1,29 +1,30 @@
 from __future__ import annotations
+from collections.abc import Sequence
 import logging
 import psycopg
-from reconciling.planning.plan import Plan
+from reconciling.change import Change
 
 logger = logging.getLogger(__name__)
 
 
-def apply_plan(
-    plan: Plan, connection: psycopg.Connection, dry_run: bool = False
+def apply_changes(
+    changes: Sequence[Change],
+    connection: psycopg.Connection,
 ) -> None:
     """
     Runs every change in the connection's transaction.
     Either all of them take effect or none do.
 
-    With dry_run the changes are run and then rolled back, which proves that they
-    work in this cluster without changing it. Committing or rolling back also ends
-    whatever else was pending on the connection.
+    Committing or rolling back also ends whatever else was pending on the connection.
 
     An error from a statement is raised as it is, with a note that says which
     change it came from: see failure_message.
     """
     if connection.autocommit:
-        raise ValueError("apply_plan function needs to do the commit itself")
+        raise ValueError(
+            "the connection is in autocommit mode, so the changes cannot be one transaction"
+        )
     try:
-        changes = plan.changes
         for number, change in enumerate(changes, start=1):
             logger.info("change %d of %d: %s", number, len(changes), change.description)
             try:
@@ -35,19 +36,16 @@ def apply_plan(
                     f"in change {number} of {len(changes)}: {change.description}"
                 )
                 raise
-        if not dry_run:
-            connection.commit()
-            logger.info("committed %d change(s)", len(plan.changes))
+        connection.commit()
+        logger.info("committed %d change(s)", len(changes))
     except Exception:
-        logger.exception("applying the plan failed, so nothing was changed")
+        logger.exception("applying the changes failed, so nothing was changed")
         raise
     finally:
         connection.rollback()
-    if dry_run:
-        logger.info("dry run: ran %d change(s) and rolled them back", len(plan.changes))
 
 
 def failure_message(error: Exception) -> str:
-    """What went wrong, with the change it came from when apply_plan noted one."""
+    """What went wrong, with the change it came from when apply_changes noted one."""
     notes: list[str] = getattr(error, "__notes__", [])
     return " ".join([str(error).strip(), *notes])

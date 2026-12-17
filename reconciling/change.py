@@ -243,7 +243,7 @@ class CreateSchema:
 @dataclass(frozen=True)
 class RemoveMembership:
     """REVOKE role FROM role, for a membership a declared role has and should not, and
-    for every membership of an undeclared role that is locked out."""
+    for every membership of an undeclared role."""
 
     # Plain strings: both names are as they were read from the cluster.
     member: str  # the role after FROM
@@ -264,8 +264,8 @@ class RemoveMembership:
 
 @dataclass(frozen=True)
 class LockOutRole:
-    """ALTER ROLE ... NOLOGIN, for a role that is not declared and cannot be dropped:
-    it stays, with what it owns, but nobody can connect as it."""
+    """ALTER ROLE ... NOLOGIN, for a role that is not declared: nobody can connect as it
+    from then on, also when it cannot be dropped."""
 
     name: str  # rolname, as it was read from the cluster
 
@@ -276,6 +276,22 @@ class LockOutRole:
     @property
     def statements(self) -> tuple[sql.Composed, ...]:
         return (sql.SQL("ALTER ROLE {} NOLOGIN;").format(sql.Identifier(self.name)),)
+
+
+@dataclass(frozen=True)
+class TakeBackPrivileges:
+    """DROP OWNED BY, for a role that is not declared and owns nothing: it loses every
+    privilege it holds in the connected catalog, so that it can be dropped."""
+
+    name: str  # rolname, as it was read from the cluster
+
+    @property
+    def description(self) -> str:
+        return f"take back every privilege from {self.name}"
+
+    @property
+    def statements(self) -> tuple[sql.Composed, ...]:
+        return (sql.SQL("DROP OWNED BY {};").format(sql.Identifier(self.name)),)
 
 
 @dataclass(frozen=True)
@@ -308,6 +324,7 @@ type Change = (
     | CreateSchema
     | GrantPrivileges
     | RevokePrivileges
+    | TakeBackPrivileges
     | LockOutRole
     | RemoveMembership
     | DropRole

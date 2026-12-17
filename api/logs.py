@@ -56,11 +56,18 @@ class _ColouredOnTerminal(logging.Formatter):
 
 
 def setup_logging(config: Config) -> None:
-    """Sends log messages to stderr: INFO and above, and also DEBUG when
-    config.debug is set. On a terminal the timestamp is light blue, a warning is yellow
-    and an orphaned role is pink. Call it once, when the program starts."""
+    """Sends log messages to stderr: INFO and above, and also DEBUG for everything
+    when config.debug is set, or for one step when its own setting is. On a terminal
+    the timestamp is light blue, a warning is yellow and an orphaned role is pink. Call
+    it once, when the program starts."""
     handler = logging.StreamHandler(sys.stderr)
     handler.setFormatter(_ColouredOnTerminal(fmt=LOG_FORMAT))
     logging.basicConfig(
         level=logging.DEBUG if config.debug else logging.INFO, handlers=[handler]
     )
+    if config.debug_read:
+        logging.getLogger("api.reconciling.reading").setLevel(logging.DEBUG)
+    if config.debug_plan:
+        logging.getLogger("api.reconciling.planning").setLevel(logging.DEBUG)
+    if config.debug_apply:
+        logging.getLogger("api.reconciling.writing").setLevel(logging.DEBUG)

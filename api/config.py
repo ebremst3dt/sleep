@@ -74,6 +74,18 @@ class Config(RoleNameConfig):
     debug: bool = field(
         default_factory=partial(env_var_bool, "RK_DEBUG", False, required=True)
     )
+    # The same as debug, for the read step only. RK_DEBUG_READ, or False.
+    debug_read: bool = field(
+        default_factory=partial(env_var_bool, "RK_DEBUG_READ", False, required=True)
+    )
+    # The same as debug, for the plan step only. RK_DEBUG_PLAN, or False.
+    debug_plan: bool = field(
+        default_factory=partial(env_var_bool, "RK_DEBUG_PLAN", False, required=True)
+    )
+    # The same as debug, for the apply step only. RK_DEBUG_APPLY, or False.
+    debug_apply: bool = field(
+        default_factory=partial(env_var_bool, "RK_DEBUG_APPLY", False, required=True)
+    )
 
     def __post_init__(self) -> None:
         super().__post_init__()

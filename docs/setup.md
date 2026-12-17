@@ -120,7 +120,7 @@ program from starting. A variable that is empty counts as not set, here and for 
 | `RK_COMPARE_ROLE_SETTINGS` | `false` | `true` or `false`: the same for a role's settings. |
 | `RK_STORE_SCHEMA` | `zzz_store` | The schema of the API's own tables. |
 | `RK_POSTGRES_VERSION` | `18` | Only `18` is supported. |
-| `RK_DEBUG` | `false` | `true` or `false`: more [logging](logging.md). |
+| `RK_DEBUG`, `RK_DEBUG_READ`, `RK_DEBUG_PLAN`, `RK_DEBUG_APPLY` | `false` | `true` or `false`: more [logging](logging.md), in all or one of the steps. |
 
 ## Variables of the GUI
 
@@ -169,7 +169,7 @@ file that a variable names. Everything else takes a restart, which is a few seco
 | `RK_STORE_SCHEMA`, `POME_SCHEMA` | No | It is where the data is. With another name the app starts empty. |
 | `RK_RECONCILE_MINUTES` | No | Only for new clusters. Each cluster has its own, which the [API](api.md) changes at once. |
 | `RK_ALLOW_PUBLIC`, `RK_COMPARE_ROLE_COMMENTS`, `RK_COMPARE_ROLE_SETTINGS` | No | Changes what the next reconcile does. |
-| `RK_DEBUG` | No | |
+| `RK_DEBUG`, `RK_DEBUG_READ`, `RK_DEBUG_PLAN`, `RK_DEBUG_APPLY` | No | |
 | `RK_POSTGRES_VERSION` | No | |
 | `POME_TIME_ZONE` | No | A day in an older snapshot then ends at another time. |
 | `POME_IDLE_MINUTES`, `POME_SNAPSHOT_HOURS`, `POME_SNAPSHOT_DAYS`, `POME_SNAPSHOT_MOST` | No | |

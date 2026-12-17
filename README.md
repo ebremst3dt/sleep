@@ -31,6 +31,9 @@ config = Config(
     store_schema="zzz_store",
     reconcile_minutes=10,
     debug=False,
+    debug_read=False,
+    debug_plan=False,
+    debug_apply=False,
 )
 ```
 
@@ -49,6 +52,9 @@ config = Config(
 | `store_schema` | `RK_STORE_SCHEMA` | `zzz_store` | The schema that the tables of the [store](docs/store.md) are in. |
 | `reconcile_minutes` | `RK_RECONCILE_MINUTES` | `10` | How many minutes pass between two [reconciles](docs/api.md#reconciles) of a cluster, for a cluster that is new in the store. Each cluster then has its own. At least `5`, and at most `1440`, which is once a day. With `0` a new cluster starts with its timer off. |
 | `debug` | `RK_DEBUG` | `False` | Whether [logging](docs/logging.md) shows everything that happens, and not only the main events. |
+| `debug_read` | `RK_DEBUG_READ` | `False` | The same as `debug`, for the read step only. |
+| `debug_plan` | `RK_DEBUG_PLAN` | `False` | The same as `debug`, for the plan step only. |
+| `debug_apply` | `RK_DEBUG_APPLY` | `False` | The same as `debug`, for the apply step only. |
 
 # More
 

@@ -1,7 +1,7 @@
 from __future__ import annotations
 import logging
 from postgres.cluster import ClusterRoleDeclaration
-from reconciling.change import AddMembership, RemoveMembership
+from reconciling.writing.change import AddMembership, RemoveMembership
 from reconciling.planning.roles import undeclared_roles
 from reconciling.state import ClusterState
 

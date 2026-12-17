@@ -70,4 +70,4 @@ def setup_logging(config: Config) -> None:
     if config.debug_plan:
         logging.getLogger("reconciling.planning").setLevel(logging.DEBUG)
     if config.debug_apply:
-        logging.getLogger("reconciling.apply").setLevel(logging.DEBUG)
+        logging.getLogger("reconciling.writing").setLevel(logging.DEBUG)

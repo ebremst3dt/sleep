@@ -30,7 +30,7 @@ WORKDIR /app
 COPY --from=packages /opt/venv /opt/venv
 COPY *.py ./
 COPY postgres ./postgres
-COPY reconcile ./reconcile
+COPY reconciling ./reconciling
 COPY store ./store
 COPY gui/__init__.py ./gui/__init__.py
 COPY gui/server ./gui/server

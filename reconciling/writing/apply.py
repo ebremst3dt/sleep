@@ -2,7 +2,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 import logging
 import psycopg
-from reconciling.change import Change
+from reconciling.writing.change import Change
 
 logger = logging.getLogger(__name__)
 

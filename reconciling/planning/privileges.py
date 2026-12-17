@@ -3,7 +3,7 @@ from postgres.catalog import Catalog, CatalogGrant
 from postgres.grants import SequenceGrant, TableGrant
 from postgres.role import RoleName
 from postgres.schema import Schema, SchemaGrant
-from reconciling.change import (
+from reconciling.writing.change import (
     GrantPrivileges,
     PrivilegeTarget,
     RevokePrivileges,

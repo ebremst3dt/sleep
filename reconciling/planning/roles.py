@@ -3,7 +3,7 @@ from postgres.catalog import Catalog
 import logging
 from postgres.cluster import ClusterRoleDeclaration
 from postgres.role import Role, RoleAttribute, RoleName
-from reconciling.change import (
+from reconciling.writing.change import (
     AlterRole,
     CommentOnRole,
     CreateRole,

@@ -8,8 +8,8 @@ from enum import StrEnum
 import logging
 import psycopg
 from postgres.role import RoleAttribute, RoleName
-from reconciling.apply import apply_changes
-from reconciling.change import (
+from reconciling.writing.apply import apply_changes
+from reconciling.writing.change import (
     AddMembership,
     AlterRole,
     Change,
@@ -148,7 +148,7 @@ class Plan:
     warnings: tuple[PlanWarning, ...]
 
     def apply(self, connection: psycopg.Connection) -> None:
-        """Runs the changes and commits. See reconciling.apply.apply_changes."""
+        """Runs the changes and commits. See reconciling.writing.apply.apply_changes."""
         apply_changes(changes=self.changes, connection=connection)
 
     def summary(self) -> PlanSummary:

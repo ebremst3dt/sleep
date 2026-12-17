@@ -1,7 +1,7 @@
 from __future__ import annotations
 from dataclasses import dataclass
 from postgres.catalog import Catalog
-from reconciling.change import (
+from reconciling.writing.change import (
     CatalogChange,
     GrantPrivileges,
     RevokePrivileges,

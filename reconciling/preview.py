@@ -7,7 +7,7 @@ import logging
 import psycopg
 from postgres.catalog import Catalog
 from postgres.cluster import Cluster, ClusterRoleDeclaration
-from reconciling.apply import failure_message
+from reconciling.writing.apply import failure_message
 from reconciling.planning.catalog_plan import CatalogPlan
 from reconciling.planning.cluster_role_plan import ClusterRolePlan
 from reconciling.planning.drop_role_plan import DropRolePlan

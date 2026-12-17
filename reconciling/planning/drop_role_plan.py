@@ -2,7 +2,7 @@ from __future__ import annotations
 from collections.abc import Collection
 from dataclasses import dataclass
 from postgres.cluster import ClusterRoleDeclaration
-from reconciling.change import DropRole
+from reconciling.writing.change import DropRole
 from reconciling.planning.plan import (
     Plan,
     PlanWarning,

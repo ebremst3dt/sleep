@@ -5,7 +5,7 @@ from enum import StrEnum
 from typing import Protocol
 import logging
 from postgres.role import RoleName
-from reconciling.change import PrivilegeTarget
+from reconciling.writing.change import PrivilegeTarget
 
 logger = logging.getLogger(__name__)
 

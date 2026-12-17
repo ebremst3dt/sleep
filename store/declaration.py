@@ -10,7 +10,7 @@ from postgres.catalog import Catalog, CatalogGrant, CatalogPrivilege
 from postgres.grants import SequenceGrant, SequencePrivilege, TableGrant, TablePrivilege
 from postgres.role import Role, RoleName
 from postgres.schema import Schema, SchemaGrant, SchemaPrivilege
-from reconciling.change import TargetKind
+from reconciling.writing.change import TargetKind
 from schema_roles import without_end
 from store.tables import StoreTables
 

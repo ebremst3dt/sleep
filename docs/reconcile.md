@@ -90,7 +90,7 @@ although it is dropped after them, and what the cleanup revokes is in the sectio
 catalog.
 
 `plan.changes` has the changes in the order they run. The classes are in
-[change.py](../reconciling/change.py).
+[change.py](../reconciling/writing/change.py).
 
 | Plan | Class | What it holds |
 | --- | --- | --- |

@@ -3,7 +3,7 @@
 from __future__ import annotations
 from collections.abc import Sequence
 from logs import Colour, coloured
-from reconciling.change import LockOutRole
+from reconciling.writing.change import LockOutRole
 from reconciling.planning.plan import ChangeKind, OrphanedRole, Plan, change_kind
 
 _CHANGE_COLOUR = {

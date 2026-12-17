@@ -1,7 +1,7 @@
 from __future__ import annotations
 from dataclasses import dataclass
 from postgres.cluster import ClusterRoleDeclaration
-from reconciling.change import RevokeAllPrivileges
+from reconciling.writing.change import RevokeAllPrivileges
 from reconciling.planning.plan import (
     OrphanedRole,
     Plan,

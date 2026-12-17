@@ -116,7 +116,7 @@ CREATE TABLE IF NOT EXISTS {schema}.privilege_grant (
     catalog text NOT NULL,
     -- NULL = the grant is on the catalog itself.
     schema text,
-    -- reconciling.change.TargetKind
+    -- reconciling.writing.change.TargetKind
     target text NOT NULL CHECK (target IN ('catalog', 'schema', 'tables', 'sequences')),
     -- NULL = PUBLIC.
     grantee text,

@@ -9,7 +9,7 @@ from psycopg.types.json import Jsonb
 from config import Config
 from postgres.cluster import Cluster, ClusterDeclaration
 from postgres.role import Role, RoleName
-from reconciling.change import TargetKind
+from reconciling.writing.change import TargetKind
 from store.declaration import (
     Platform,
     PlatformName,

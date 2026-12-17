@@ -3,7 +3,7 @@ from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 import logging
 from postgres.cluster import ClusterRoleDeclaration
-from reconciling.change import ClusterRoleChange
+from reconciling.writing.change import ClusterRoleChange
 from reconciling.planning.memberships import (
     plan_membership_additions,
     plan_membership_removals,

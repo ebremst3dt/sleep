@@ -39,7 +39,7 @@ from postgres.grants import TableGrant, TablePrivilege
 from postgres.password import hash_password
 from postgres.role import Role, RoleName
 from postgres.schema import SchemaGrant, SchemaPrivilege
-from reconciling.change import DropRole
+from reconciling.writing.change import DropRole
 from reconciling.planning.catalog_plan import CatalogPlan
 from reconciling.planning.drop_role_plan import DropRolePlan
 from reconciling.planning.cluster_role_plan import ClusterRolePlan

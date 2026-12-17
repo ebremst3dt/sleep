@@ -1,7 +1,7 @@
 from __future__ import annotations
 from dataclasses import dataclass
 from postgres.cluster import ClusterRoleDeclaration
-from reconciling.change import TakeBackPrivileges
+from reconciling.change import RevokeAllPrivileges
 from reconciling.planning.plan import (
     OrphanedRole,
     Plan,
@@ -14,8 +14,8 @@ from reconciling.state import ClusterState
 
 
 @dataclass(frozen=True, kw_only=True)
-class TakeBackPlan(Plan):
-    """No PostgreSQL equivalent: takes back, in one catalog, every privilege of the roles
+class RevokeAllPlan(Plan):
+    """No PostgreSQL equivalent: revokes, in one catalog, every privilege of the roles
     that are not declared, so that a DropRolePlan can drop them. It must be applied on a
     connection to that catalog.
 
@@ -23,7 +23,7 @@ class TakeBackPlan(Plan):
     that own something in this one."""
 
     catalog: str  # current_database(): the catalog that every change is in
-    changes: tuple[TakeBackPrivileges, ...]
+    changes: tuple[RevokeAllPrivileges, ...]
 
     @classmethod
     def make(
@@ -31,7 +31,7 @@ class TakeBackPlan(Plan):
         cluster_role_declaration: ClusterRoleDeclaration,
         cluster_state: ClusterState,
         remove_undeclared: bool = True,
-    ) -> TakeBackPlan:
+    ) -> RevokeAllPlan:
         """It is for the catalog that the state was read in. That must be right before
         the plan is applied: DROP OWNED BY also drops what a role owns, so a table that
         was created after the reading would be lost. Needs no connection.
@@ -46,7 +46,7 @@ class TakeBackPlan(Plan):
             cluster_state=cluster_state,
         )
         changes = [
-            TakeBackPrivileges(name=name)
+            RevokeAllPrivileges(name=name)
             for name in undeclared
             if name not in cluster_state.owned_objects
             and catalog in cluster_state.catalogs_used.get(name, ())

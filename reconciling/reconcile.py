@@ -11,7 +11,7 @@ from reconciling.planning.drop_role_plan import DropRolePlan
 from reconciling.planning.cluster_role_plan import ClusterRolePlan
 from reconciling.planning.plan import PlanSummary, joined_summary
 from reconciling.planning.roles import catalogs_to_clear
-from reconciling.planning.take_back_plan import TakeBackPlan
+from reconciling.planning.revoke_all_plan import RevokeAllPlan
 from reconciling.reading.read import read_catalog_state, read_cluster_state
 from store.results import (
     DropRoleResult,
@@ -19,7 +19,7 @@ from store.results import (
     ReconcileClusterRoleResult,
     ReconcileClusterResult,
     ReconcilePlatformResult,
-    TakeBackPrivilegesResult,
+    RevokeAllPrivilegesResult,
 )
 from store.store import Store
 from role_names import RoleNames
@@ -162,6 +162,7 @@ def reconcile_catalog(
     started_at = datetime.now(UTC)
     catalog_plan_summary: PlanSummary | None = None
     error: str | None = None
+    
     try:
         with cluster.connect(catalog=catalog.name) as connection:
             catalog_state = read_catalog_state(names=role_names, connection=connection)
@@ -177,6 +178,7 @@ def reconcile_catalog(
             "failed to reconcile catalog %s of %s", catalog.name, cluster.name
         )
         error = failure_message(error=exception)
+
     return ReconcileCatalogResult(
         catalog=catalog.name,
         started_at=started_at,
@@ -193,7 +195,7 @@ def drop_undeclared_roles(
     catalogs: tuple[Catalog, ...],
 ) -> DropRoleResult:
     """The roles that are no longer declared, which reconcile_cluster_roles has locked.
-    Takes back their privileges in each of the catalogs where they have any, and then
+    Revokes their privileges in each of the catalogs where they have any, and then
     drops them.
 
     When a catalog fails the others go on, and a role that still has privileges there is
@@ -211,17 +213,18 @@ def drop_undeclared_roles(
             cluster_state=cluster_state,
             catalogs=catalogs,
         ):
-            take_back_privileges_result = take_back_privileges(
+            revoke_all_privileges_result = revoke_all_privileges(
                 cluster=cluster,
                 cluster_role_declaration=cluster_role_declaration,
                 catalog=catalog_to_clear,
             )
-            if take_back_privileges_result.plan is not None:
-                plan_summaries.append(take_back_privileges_result.plan)
-            if take_back_privileges_result.error is not None:
+            if revoke_all_privileges_result.plan is not None:
+                plan_summaries.append(revoke_all_privileges_result.plan)
+            if revoke_all_privileges_result.error is not None:
                 errors.append(
-                    f"catalog {catalog_to_clear}: {take_back_privileges_result.error}"
+                    f"catalog {catalog_to_clear}: {revoke_all_privileges_result.error}"
                 )
+
         with cluster.connect(catalog=CATALOG_FOR_THE_CLUSTER) as connection:
             # Again, to see which roles still have privileges somewhere.
             cluster_state = read_cluster_state(
@@ -233,9 +236,11 @@ def drop_undeclared_roles(
             )
             plan_summaries.append(drop_role_plan.summary())
             drop_role_plan.apply(connection=connection)
+
     except (psycopg.Error, RuntimeError, ValueError) as exception:
         logger.exception("failed to drop roles of %s", cluster.name)
         errors.append(failure_message(error=exception))
+
     return DropRoleResult(
         started_at=started_at,
         finished_at=datetime.now(UTC),
@@ -245,35 +250,37 @@ def drop_undeclared_roles(
     )
 
 
-def take_back_privileges(
+def revoke_all_privileges(
     cluster: Cluster, cluster_role_declaration: ClusterRoleDeclaration, catalog: str
-) -> TakeBackPrivilegesResult:
-    """The part of drop_undeclared_roles in one catalog: PostgreSQL only takes back
+) -> RevokeAllPrivilegesResult:
+    """The part of drop_undeclared_roles in one catalog: PostgreSQL only revokes
     privileges in the catalog that is connected to."""
     started_at = datetime.now(UTC)
-    take_back_plan_summary: PlanSummary | None = None
+    revoke_all_plan_summary: PlanSummary | None = None
     error: str | None = None
+
     try:
         with cluster.connect(catalog=catalog) as connection:
             cluster_state = read_cluster_state(
                 names=cluster_role_declaration.role_names, connection=connection
             )
-            take_back_plan = TakeBackPlan.make(
+            revoke_all_plan = RevokeAllPlan.make(
                 cluster_role_declaration=cluster_role_declaration,
                 cluster_state=cluster_state,
             )
-            take_back_plan_summary = take_back_plan.summary()
-            take_back_plan.apply(connection=connection)
+            revoke_all_plan_summary = revoke_all_plan.summary()
+            revoke_all_plan.apply(connection=connection)
     except (psycopg.Error, RuntimeError, ValueError) as exception:
         logger.exception(
-            "failed to take back privileges in catalog %s of %s", catalog, cluster.name
+            "failed to revoke privileges in catalog %s of %s", catalog, cluster.name
         )
         error = failure_message(error=exception)
-    return TakeBackPrivilegesResult(
+
+    return RevokeAllPrivilegesResult(
         catalog=catalog,
         started_at=started_at,
         finished_at=datetime.now(UTC),
         success=error is None,
         error=error,
-        plan=take_back_plan_summary,
+        plan=revoke_all_plan_summary,
     )

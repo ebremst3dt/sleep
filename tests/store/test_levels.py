@@ -132,8 +132,8 @@ def test_an_old_role_is_locked_first_and_dropped_last() -> None:
         CATALOG: [],
         OTHER_CATALOG: [],
         "cleanup": [
-            f"take back every privilege from {OLD}",
-            f"take back every privilege from {OLD}",
+            f"revoke every privilege from {OLD}",
+            f"revoke every privilege from {OLD}",
             f"drop role {OLD}",
         ],
     }

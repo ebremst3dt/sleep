@@ -53,7 +53,7 @@ The plan of a step comes back like this:
 
 `kind` is `+`, `-` or `~`, as in the plan's text. A plan's `catalog` is `null` in the steps
 `roles` and `cleanup`. A change to the cluster's roles or memberships has `null` too, and what the
-`cleanup` takes back in a catalog has that catalog. The SQL statements are left out, because they can
+`cleanup` revokes in a catalog has that catalog. The SQL statements are left out, because they can
 hold a password hash.
 
 | Status | When |
@@ -110,7 +110,7 @@ the schema's declaration with it. Nor can the only table creator of a schema tha
 `cleanup` in the form of a [reconcile's result](#reconciles). Nothing is changed or recorded, so there is no
 `id`.
 
-A plan is made before anything is changed, so its `cleanup` can take back privileges that the
+A plan is made before anything is changed, so its `cleanup` can revoke privileges that the
 reconcile's `catalogs` will already have revoked.
 
 A plan cannot tell whether PostgreSQL will accept the changes, such as when the app's own role lacks
@@ -181,7 +181,7 @@ each catalog and one for the drops.
 | --- | --- | --- |
 | `roles` | Creates and alters roles, adds and removes memberships, and locks the roles that are not declared. | `postgres` |
 | `catalogs` | One step for each declared catalog: grants and revokes, on the catalog and on its schemas. | That catalog |
-| `cleanup` | Takes back every privilege of the roles that are not declared, and drops them. | Each declared catalog where such a role has something, then `postgres` |
+| `cleanup` | Revokes every privilege of the roles that are not declared, and drops them. | Each declared catalog where such a role has something, then `postgres` |
 
 When `roles` fails, the rest is skipped, because it needs the roles: `catalogs` is then empty and
 `cleanup` is `null`. When one catalog fails, the other catalogs and the cleanup still go on. New

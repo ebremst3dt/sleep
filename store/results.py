@@ -45,8 +45,8 @@ class ReconcileCatalogResult(Result):
 
 
 @dataclass(frozen=True, kw_only=True)
-class TakeBackPrivilegesResult(Result):
-    """No PostgreSQL equivalent: how it went to take back, in one catalog, the privileges
+class RevokeAllPrivilegesResult(Result):
+    """No PostgreSQL equivalent: how it went to revoke, in one catalog, the privileges
     of the roles that are not declared. Not stored by itself: it becomes a part of the
     DropRoleResult."""
 

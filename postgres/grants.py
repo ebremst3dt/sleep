@@ -111,7 +111,7 @@ def _revoke_default_privileges(
     grantee: sql.Composable,
     creator: RoleName,
 ) -> sql.Composed:
-    """Takes back a grant on what creator makes in the schema later."""
+    """Revokes a grant on what creator makes in the schema later."""
     return sql.SQL(
         "ALTER DEFAULT PRIVILEGES FOR ROLE {} IN SCHEMA {} REVOKE {} ON {} FROM {};"
     ).format(sql.Identifier(creator), sql.Identifier(schema), privileges, kind, grantee)

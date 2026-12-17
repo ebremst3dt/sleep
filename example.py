@@ -44,7 +44,7 @@ from reconciling.planning.catalog_plan import CatalogPlan
 from reconciling.planning.drop_role_plan import DropRolePlan
 from reconciling.planning.cluster_role_plan import ClusterRolePlan
 from reconciling.planning.text import plans_text
-from reconciling.planning.take_back_plan import TakeBackPlan
+from reconciling.planning.revoke_all_plan import RevokeAllPlan
 from reconciling.reading.read import read_catalog_state, read_cluster_state
 from reconciling.state import (
     CatalogState,
@@ -424,7 +424,7 @@ def print_plans(
             catalog_state=catalog_state,
             role_names=NAMES,
         ),
-        TakeBackPlan.make(
+        RevokeAllPlan.make(
             cluster_role_declaration=cluster_role_declaration,
             cluster_state=cluster_state,
         ),

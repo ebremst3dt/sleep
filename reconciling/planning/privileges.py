@@ -169,7 +169,7 @@ def plan_default_privileges(
 ) -> list[GrantPrivileges | RevokePrivileges]:
     """For the tables and sequences that creator creates in the schema from now
     on. A creator that is no longer declared as one has nothing wanted, so what it
-    still gives is taken back."""
+    still gives is revoked."""
     schema = declared.name
     # As it was read: it may be a name this library would not create.
     creator_name = RoleName(creator)

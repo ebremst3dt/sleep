@@ -6,7 +6,7 @@ the columns its comment gives, in that order.
 %(prefix)s is what the role names of the environment start with. A privilege query
 returns only what those roles hold, and what PUBLIC holds as a NULL grantee. The
 privileges an owner has on what it owns are left out: they come with ownership and
-are not grants to add or take back.
+are not grants to add or revoke.
 """
 
 from __future__ import annotations

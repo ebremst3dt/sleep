@@ -13,7 +13,7 @@ from reconciling.planning.cluster_role_plan import ClusterRolePlan
 from reconciling.planning.drop_role_plan import DropRolePlan
 from reconciling.planning.plan import PlanSummary, joined_summary
 from reconciling.planning.roles import catalogs_to_clear
-from reconciling.planning.take_back_plan import TakeBackPlan
+from reconciling.planning.revoke_all_plan import RevokeAllPlan
 from reconciling.reading.read import read_catalog_state, read_cluster_state
 from reconciling.reconcile import CATALOG_FOR_THE_CLUSTER
 from role_names import RoleNames
@@ -133,17 +133,17 @@ def _preview_drops(
         )
         for catalog in cleared_catalogs:
             with cluster.connect(catalog=catalog) as connection:
-                take_back_plan = TakeBackPlan.make(
+                revoke_all_plan = RevokeAllPlan.make(
                     cluster_role_declaration=cluster_role_declaration,
                     cluster_state=read_cluster_state(
                         names=cluster_role_declaration.role_names, connection=connection
                     ),
                 )
-            plan_summaries.append(take_back_plan.summary())
+            plan_summaries.append(revoke_all_plan.summary())
         drop_role_plan = DropRolePlan.make(
             cluster_role_declaration=cluster_role_declaration,
             cluster_state=cluster_state,
-            # They have taken back nothing yet.
+            # They have revoked nothing yet.
             cleared_catalogs=cleared_catalogs,
         )
         plan_summaries.append(drop_role_plan.summary())

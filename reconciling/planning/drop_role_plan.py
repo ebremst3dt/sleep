@@ -17,7 +17,7 @@ from reconciling.state import ClusterState
 @dataclass(frozen=True, kw_only=True)
 class DropRolePlan(Plan):
     """No PostgreSQL equivalent: drops the roles that are not declared, after a
-    TakeBackPlan for each catalog they had privileges in.
+    RevokeAllPlan for each catalog they had privileges in.
 
     It leaves alone a role that owns objects, which ClusterRolePlan has in its orphaned_roles,
     and one that still holds privileges in a catalog, which it warns about."""
@@ -49,7 +49,7 @@ class DropRolePlan(Plan):
         ):
             if name in cluster_state.owned_objects:
                 continue
-            # DropRole takes back what it holds in the connected catalog itself.
+            # DropRole revokes what it holds in the connected catalog itself.
             holds_in = sorted(
                 cluster_state.catalogs_used.get(name, frozenset())
                 - {cluster_state.catalog, *cleared_catalogs}

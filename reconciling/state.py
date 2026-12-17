@@ -69,7 +69,7 @@ class CatalogState:
     the roles of one environment had there: those of a ClusterState, and PUBLIC.
 
     The privileges an owner has on what it owns are left out: they come with
-    ownership and are not grants to add or take back.
+    ownership and are not grants to add or revoke.
     """
 
     # No PostgreSQL equivalent: what the role names of the environment that was read

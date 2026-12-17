@@ -7,7 +7,7 @@ from postgres.grants import SequenceGrant, TableGrant
 from postgres.role import Role, RoleAttribute, RoleName
 from postgres.schema import SchemaGrant
 
-# No PostgreSQL equivalent: any of the grants a plan can give or take back.
+# No PostgreSQL equivalent: any of the grants a plan can give or revoke.
 type PrivilegeGrant = CatalogGrant | SchemaGrant | TableGrant | SequenceGrant
 
 
@@ -259,7 +259,7 @@ class LockOutRole:
 
 
 @dataclass(frozen=True)
-class TakeBackPrivileges:
+class RevokeAllPrivileges:
     """DROP OWNED BY, for a role that is not declared and owns nothing: it loses every
     privilege it holds in the connected catalog, so that it can be dropped."""
 
@@ -267,7 +267,7 @@ class TakeBackPrivileges:
 
     @property
     def description(self) -> str:
-        return f"take back every privilege from {self.name}"
+        return f"revoke every privilege from {self.name}"
 
     @property
     def statements(self) -> tuple[sql.Composed, ...]:
@@ -276,7 +276,7 @@ class TakeBackPrivileges:
 
 @dataclass(frozen=True)
 class DropRole:
-    """DROP OWNED BY, which takes back the privileges the role holds in this
+    """DROP OWNED BY, which revokes the privileges the role holds in this
     catalog, then DROP ROLE."""
 
     name: str  # rolname, as it was read from the cluster
@@ -309,4 +309,4 @@ type ClusterRoleChange = (
 type CatalogChange = GrantPrivileges | RevokePrivileges
 
 # No PostgreSQL equivalent: any one change a plan can hold.
-type Change = ClusterRoleChange | CatalogChange | TakeBackPrivileges | DropRole
+type Change = ClusterRoleChange | CatalogChange | RevokeAllPrivileges | DropRole

@@ -1,4 +1,4 @@
-"""What all plans have in common: see cluster_role_plan, catalog_plan, take_back_plan
+"""What all plans have in common: see cluster_role_plan, catalog_plan, revoke_all_plan
 and drop_role_plan."""
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ from reconciling.change import (
     LockOutRole,
     RemoveMembership,
     RevokePrivileges,
-    TakeBackPrivileges,
+    RevokeAllPrivileges,
 )
 from reconciling.state import CatalogState, ClusterState
 from role_names import RoleNames
@@ -30,7 +30,7 @@ logger = logging.getLogger(__name__)
 _ADDITIONS = (CreateRole, AddMembership, GrantPrivileges)
 _REMOVALS = (
     RevokePrivileges,
-    TakeBackPrivileges,
+    RevokeAllPrivileges,
     LockOutRole,
     RemoveMembership,
     DropRole,
@@ -136,7 +136,7 @@ def joined_summary(summaries: Sequence[PlanSummary]) -> PlanSummary | None:
 class Plan:
     """No PostgreSQL equivalent: the changes of one step towards what is declared. Each
     kind has its own class, with a make: ClusterRolePlan, then CatalogPlan for each
-    declared catalog, and for the roles that are not declared TakeBackPlan for each
+    declared catalog, and for the roles that are not declared RevokeAllPlan for each
     catalog they have something in, then DropRolePlan.
 
     A warning says what was skipped or left in place. None of them stops the plan. With
@@ -228,7 +228,7 @@ def _found(removal: Change) -> str | None:
         return f"{removal.member} is a member of {removal.parent}"
     if isinstance(removal, DropRole):
         return f"role {removal.name} is in the cluster"
-    if isinstance(removal, TakeBackPrivileges):
+    if isinstance(removal, RevokeAllPrivileges):
         return f"{removal.name} holds privileges in the catalog"
     if isinstance(removal, RevokePrivileges):
         return (

@@ -11,7 +11,7 @@ has its own plan, and its own transaction. Each step is about one thing. One
 | --- | --- | --- |
 | 1. Roles | `ClusterRolePlan.make` | Creates and alters roles, adds and removes memberships, and locks the roles that are not declared. |
 | 2. Catalogs | `CatalogPlan.make`, in each declared catalog | Grants and revokes: the privileges that are declared in the catalog, on it and on its schemas. |
-| 3. Cleanup | `TakeBackPlan.make`, in each declared catalog where it is needed, then `DropRolePlan.make` | Takes back every privilege of the roles that are not declared, and drops them. |
+| 3. Cleanup | `RevokeAllPlan.make`, in each declared catalog where it is needed, then `DropRolePlan.make` | Revokes every privilege of the roles that are not declared, and drops them. |
 
 A role that is no longer declared loses its access in the first step, whatever happens in the
 catalogs. It is dropped last, because PostgreSQL refuses to drop a role that still holds
@@ -72,7 +72,7 @@ Cluster db.example.com:5432
     + grant SELECT on all tables in schema finance to slp_local_dev_warehouse_finance_read
     - revoke TRUNCATE on all tables in schema finance from slp_local_dev_warehouse_finance_read
     Warning: schema marts does not exist yet, so its grants were not planned
-    - take back every privilege from slp_local_dev_leftover
+    - revoke every privilege from slp_local_dev_leftover
 ```
 
 The first section is the cluster, with the changes to roles and memberships.
@@ -86,7 +86,7 @@ warning and pink for an orphaned role. The cluster's heading is blue and a
 catalog's light blue.
 
 The text is in sections and not in steps: a role that is dropped is shown above the catalogs
-although it is dropped after them, and what the cleanup takes back is in the section of its
+although it is dropped after them, and what the cleanup revokes is in the section of its
 catalog.
 
 `plan.changes` has the changes in the order they run. The classes are in
@@ -103,7 +103,7 @@ catalog.
 | `ClusterRolePlan` | `RemoveMembership` | The member and the role it leaves. |
 | `CatalogPlan` | `GrantPrivileges` | The grant and its `PrivilegeTarget`: the kind of object, the catalog or schema, and for default privileges the creator. |
 | `CatalogPlan` | `RevokePrivileges` | The same as `GrantPrivileges`. |
-| `TakeBackPlan` | `TakeBackPrivileges` | The name of the undeclared role that loses every privilege in the catalog. |
+| `RevokeAllPlan` | `RevokeAllPrivileges` | The name of the undeclared role that loses every privilege in the catalog. |
 | `DropRolePlan` | `DropRole` | The name of the role. |
 
 Every change has a `description`, the line shown above, and `statements`, the SQL

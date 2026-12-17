@@ -26,6 +26,8 @@ _KEY = """\
 # -c         create schemas in a catalog     -c *  create catalogs
 # -g         whose it is can add people to the role, and remove them
 # :date      after the name in -p, -r, -rw, -c or -g: its last day
+# Whole words work too: --parent, --read, --read-write, --create, --granter and
+# --connection-limit for -p, -r, -rw, -c, -g and -L
 """
 
 

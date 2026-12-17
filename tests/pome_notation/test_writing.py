@@ -5,15 +5,19 @@ import pytest
 from gui.server.granters import Granter
 from gui.server.pome_notation.cluster import ClusterRoles
 from gui.server.pome_notation.platform import PomePlatform
+from gui.server.pome_notation.writing import write_pome
 from shared.platform import PlatformName
 from shared.postgres.role import Role, RoleName
+from shared.role_names import RoleNames
 from tests.pome_notation.examples import (
     ACCESS,
+    CONFIG,
     JUNE_ENDS,
     MARTS_READ,
     RAW_READ,
     RAW_WRITE,
     WAREHOUSE_CREATE,
+    ZONE,
     name,
     person,
     platform,
@@ -63,6 +67,9 @@ def test_starts_with_the_platform_and_a_key() -> None:
         assert flag in key
     for flag in ("-p", "-r", "-rw", "-c", "-c *", "-g", ":date"):
         assert flag in key
+    for flag in ("--parent", "--read", "--read-write", "--create", "--granter"):
+        assert flag in key
+    assert "--connection-limit" in key
 
 
 def test_teams_then_people_then_programs() -> None:
@@ -78,6 +85,17 @@ def test_teams_then_people_then_programs() -> None:
         "--role human_b",
         "--role serviceacc_a",
     ]
+
+
+def test_people_come_before_programs_whatever_they_are_called() -> None:
+    config = replace(CONFIG, human_slug="person_", service_account_slug="app_")
+    of = RoleNames(config=config, cluster="local")
+    now = platform(
+        Role(name=of.service_account(name="a"), login=True),
+        Role(name=of.human(name="b"), login=True),
+    )
+    text = write_pome(now=now, config=config, zone=ZONE)
+    assert text.index("--role person_b") < text.index("--role app_a")
 
 
 def test_same_text_whatever_order_the_roles_come_in() -> None:
@@ -175,6 +193,8 @@ def test_role_of_another_platform_keeps_its_whole_name() -> None:
         # in local time.
         (datetime(2027, 10, 31, 0, 30, tzinfo=UTC), "2027-10-31T02:30"),
         (datetime(2027, 10, 31, 1, 30, tzinfo=UTC), "2027-10-31T01:30Z"),
+        # The first day there is, which in New York starts in a year there is not.
+        (datetime(1, 1, 1, 12, tzinfo=UTC), "0001-01-01T12:00Z"),
         # The last year there is, where Stockholm has come to the next.
         (datetime(9999, 12, 31, 23, 30, tzinfo=UTC), "9999-12-31T23:30Z"),
     ],

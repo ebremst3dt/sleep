@@ -63,7 +63,7 @@
 <div class="write">
 	<PomeEditor
 		label="What to ask for, in Pome notation"
-		placeholder={'--cluster local\n--role human_alice\n  -r warehouse_raw:2027-06-30'}
+		placeholder={'--cluster local\n--role human_alice\n  --read warehouse_raw:2027-06-30'}
 		{rows}
 		{focused}
 		check={checkPomeForCart}

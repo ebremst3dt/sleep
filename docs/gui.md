@@ -342,6 +342,29 @@ To watch them, add `--headed --slowmo 1800`. A box at the bottom right then says
 what is found in PostgreSQL. For only one of them, add `-k` and a part of its name, such as
 `-k granter`. `python -m pytest` without a folder leaves them out.
 
+## Training videos
+
+Each video is a script in [clips/](../clips) that does a task in the app, with captions and a mouse
+pointer. When the app has changed, record it again instead of editing the video. The videos are saved
+in `clips/out/`, which is not in git.
+
+It needs the same as the [tests in a browser](#tests-in-a-browser), and ffmpeg. From the top folder:
+
+```sh
+uv run --no-project --python 3.12 --native-tls \
+  --index-url https://artifactory.kim.karolinska.se/artifactory/api/pypi/pypi/simple \
+  --with-requirements gui/requirements.txt --with-requirements tests/browser/requirements.txt \
+  python -m clips.pome_notation
+```
+
+| Script | What it shows |
+| --- | --- |
+| `clips.ask_for_access` | How to ask for access with the form. |
+| `clips.pome_notation` | Every option of [Pome notation](pome-notation.md), in an import and in a request. |
+
+A new one is a script like these, with `recorded` from [recorder.py](../clips/recorder.py). Write Pome
+notation with the long flags in it, such as `--parent` and not `-p`, so that it is easy to understand.
+
 ## Image
 
 ```sh

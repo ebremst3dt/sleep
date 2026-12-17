@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 import random
+import re
 import pytest
 from gui.server.granters import Granter
 from gui.server.people import OwnRole, Person
@@ -17,6 +18,14 @@ from tests.pome_notation.examples import LATEST_END, names, read, write
 
 TEXTS = ["", " ", "word", "åäö 🍎", '"', "\\", "\\n", "\n", "\r\n", "#", "--role x"]
 TEXTS += [" ", " ", "\t", "-p", "a\\", '\\"', "*"]
+
+LONG = {
+    "-p": "--parent",
+    "-r": "--read",
+    "-rw": "--read-write",
+    "-c": "--create",
+    "-g": "--granter",
+}
 
 
 def made_up_platform(chance: random.Random) -> PomePlatform:
@@ -170,3 +179,16 @@ def test_everything_comes_back(seed: int) -> None:
     assert {change.person.id: {*change.roles} for change in changes.people} == {
         person.id: {*person.roles} for person in then.people if person.roles
     }
+
+
+@pytest.mark.parametrize("seed", range(50))
+def test_long_flags_say_the_same(seed: int) -> None:
+    short = write(now=made_up_platform(chance=random.Random(seed)))
+    long = re.sub(
+        r"^  (-p|-rw|-r|-c|-g) |(?<= )-L(?= \d)",
+        lambda found: f"  {LONG[found[1]]} " if found[1] else "--connection-limit",
+        short,
+        flags=re.MULTILINE,
+    )
+    assert not re.search(r"^  -[a-z]", long, re.MULTILINE)
+    assert read(text=long) == read(text=short)

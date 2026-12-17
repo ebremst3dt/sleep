@@ -123,7 +123,7 @@
 	<h2>Import</h2>
 	<PomeEditor
 		label="Roles in Pome notation"
-		placeholder={'--cluster local\n--role human_alice --id SE2321000016-AB12\n  -r warehouse_raw:2027-06-30'}
+		placeholder={'--cluster local\n--role human_alice --id SE2321000016-AB12\n  --read warehouse_raw:2027-06-30'}
 		rows={7}
 		check={(text) => comparePome({ restore: false, text })}
 		bind:written

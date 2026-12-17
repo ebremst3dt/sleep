@@ -110,7 +110,8 @@ class _Argument:
     """A flag and its value."""
 
     line: int
-    flag: str
+    flag: str  # the short form, where there is one: -p for --parent too
+    written: str  # the form that is in the text, for what is said of it
     value: str
 
 
@@ -164,18 +165,21 @@ class PomeNotationParser:
                 self.problems.append(NotationProblem(line=number, message=message))
                 continue
             while words:
-                flag = words.popleft()
+                written = words.popleft()
+                flag = _SHORT_FORMS.get(written, written)
                 has_value = words and not words[0].startswith("-")
                 value = _without_quotes(word=words.popleft()) if has_value else None
-                if not flag.startswith("-"):
-                    word = _without_quotes(word=flag)
+                if not written.startswith("-"):
+                    word = _without_quotes(word=written)
                     message = f"{word!r} has no flag in front of it"
                 elif flag not in _FLAGS:
-                    message = f"there is no flag {flag}"
+                    message = f"there is no flag {written}"
                 elif value is None:
-                    message = f"{flag} needs a value after it"
+                    message = f"{written} needs a value after it"
                 else:
-                    arguments.append(_Argument(line=number, flag=flag, value=value))
+                    arguments.append(
+                        _Argument(line=number, flag=flag, written=written, value=value)
+                    )
                     continue
                 self.problems.append(NotationProblem(line=number, message=message))
         return arguments
@@ -191,7 +195,7 @@ class PomeNotationParser:
             elif parts:
                 parts[-1].append(argument)
             else:
-                message = f"{argument.flag} comes before any {flag}"
+                message = f"{argument.written} comes before any {flag}"
                 self.problems.append(
                     NotationProblem(line=argument.line, message=message)
                 )
@@ -255,7 +259,7 @@ class PomeNotationParser:
                     parsed=parsed, argument=argument, names=names
                 )
             elif argument.flag in given:
-                problem = f"{argument.flag} is repeated"
+                problem = f"{argument.written} is repeated"
             else:
                 given.add(argument.flag)
                 parsed, problem = self._set_attribute_on_role(
@@ -278,16 +282,16 @@ class PomeNotationParser:
         # is a setting on the role itself.
         if argument.flag == "-c" and name == "*":
             if colon:
-                return parsed, "-c * cannot have an end date"
+                return parsed, f"{argument.written} * cannot have an end date"
             role = replace(parsed.role, create_catalog=True)
             return replace(parsed, role=role), None
 
         # Is it written right, for this role?
         if not name:
-            return parsed, f"{argument.flag} needs a name after it"
+            return parsed, f"{argument.written} needs a name after it"
         granting = argument.flag == "-g"
         if granting and not parsed.role.login:
-            return parsed, "-g is only for a role that can log in"
+            return parsed, f"{argument.written} is only for a role that can log in"
 
         # Which role gives it: for -r warehouse_raw, the one that reads the schema.
         kind, suffix = _PARENTS[argument.flag]
@@ -298,7 +302,7 @@ class PomeNotationParser:
             return parsed, problem
         others = parsed.granter_of if granting else parsed.parents
         if any(each.role == role_name for each in others):
-            return parsed, f"{argument.flag} {name} is repeated"
+            return parsed, f"{argument.written} {name} is repeated"
 
         # Until when. With a wrong date it is still added, and the date is the problem.
         access = Access(line=argument.line, role=role_name, what=f"{kind} {name}")
@@ -337,7 +341,7 @@ class PomeNotationParser:
             return replace(parsed, person=normal_id(written=value) or None), None
         if flag == "-L":
             if not re.fullmatch(r"\d{1,6}", value, re.ASCII):
-                return parsed, f"-L needs a number, not {value!r}"
+                return parsed, f"{argument.written} needs a number, not {value!r}"
             role = replace(
                 role, unlimited_connections=False, connection_limit=int(value)
             )
@@ -357,6 +361,15 @@ _PARENTS = {
     "-rw": ("schema", WRITE),
     "-c": ("catalog", CREATE),
     "-g": ("role", ""),
+}
+# What can be written instead of a short flag, and means the same.
+_SHORT_FORMS = {
+    "--parent": "-p",
+    "--read": "-r",
+    "--read-write": "-rw",
+    "--create": "-c",
+    "--granter": "-g",
+    "--connection-limit": "-L",
 }
 _FLAGS = {
     *("--cluster", "--role", "--id", "-L", "--password-exp", "--comment"),

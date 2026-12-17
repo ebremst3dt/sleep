@@ -567,3 +567,90 @@ def test_removing_is_only_for_a_request(flag: str) -> None:
     for changes in (import_text(text=text), restore_text(text=text)):
         (problem,) = changes.problems
         assert ":remove is only for a request" in problem.message
+
+
+# The whole messages, and the order of what is found
+
+
+def test_the_whole_notes_of_a_restore() -> None:
+    text = f"{ALL} -p team:2030-01-01 -r warehouse_gone"
+    assert restore_text(text=text).notes == (
+        f"{BOB.name}: there is no schema warehouse_gone: left out",
+        f"{BOB.name}: role team: {TOO_LATE}: made shorter",
+    )
+
+
+def test_the_whole_message_of_removing() -> None:
+    changes = import_text(text="--role human_alice -p team:remove")
+    assert found(changes=changes) == [
+        (
+            2,
+            "role team:remove is only for a request: "
+            "leave it out here, and the role loses it",
+        )
+    ]
+
+
+def test_import_says_nothing_of_the_clusters_that_are_not_in_it() -> None:
+    other = ClusterRoles(cluster="reports", roles=())
+    now = replace(NOW, clusters=(*NOW.clusters, other))
+    assert import_text(text=ALL, now=now) == NOTHING
+
+
+def test_a_cluster_that_does_not_exist_gives_nobody_a_role() -> None:
+    for restore in (True, False):
+        changes = find_changes(
+            parsed=read(
+                text="--cluster nope --role human_x --id se-x\n"
+                "--cluster local --role human_bob --id se-bob"
+            ),
+            now=platform(BOB),
+            restore=restore,
+            create_catalogs=True,
+            latest_end=LATEST_END,
+        )
+        assert people(changes=changes) == {"se-bob": [BOB.name]}
+
+
+def test_people_come_by_name_and_their_roles_too() -> None:
+    now = replace(NOW, people=(person("se-1", shown="bo"), person("se-2", shown="Ada")))
+    changes = import_text(
+        text="--role human_x --id se-1\n--role human_c --id se-2\n"
+        "--role human_b --id se-1",
+        now=now,
+    )
+    assert [each.person.name for each in changes.people] == ["Ada", "bo"]
+    assert people(changes=changes)["se-1"] == [
+        name(short="human_b"),
+        name(short="human_x"),
+    ]
+
+
+def test_granters_come_by_name() -> None:
+    changes = import_text(
+        text=f"--role human_bob -g warehouse_raw_read{END} -g team{END}\n"
+        f"--role human_alice -p team{END} -g warehouse_raw_read{END} -g team{END}"
+    )
+    assert [(each.granter, each.role) for each in changes.granters.after] == [
+        (ALICE.name, TEAM.name),
+        (ALICE.name, RAW_READ),
+        (BOB.name, TEAM.name),
+        (BOB.name, RAW_READ),
+    ]
+
+
+def test_outside_also_keeps_the_granters_that_go_away() -> None:
+    changes = import_text(text="--role human_bob", now=WITH_BOB)
+    assert changes.granters.before == (BOB_GRANTS,)
+    assert changes.outside(clusters={"local"}).granters.before == ()
+    assert changes.outside(clusters={"reports"}).granters.before == (BOB_GRANTS,)
+
+
+def test_long_flags_change_the_same() -> None:
+    short = f"--role human_bob -p team{END} -rw warehouse_raw{END} -g team{END} -L 5"
+    long = (
+        f"--role human_bob --parent team{END} --read-write warehouse_raw{END} "
+        f"--granter team{END} --connection-limit 5"
+    )
+    assert import_text(text=long) == import_text(text=short)
+    assert saved(changes=import_text(text=long)) != []

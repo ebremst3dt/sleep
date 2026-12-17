@@ -1,6 +1,7 @@
 from __future__ import annotations
 from datetime import UTC, datetime
 from pathlib import Path
+import random
 import re
 import pytest
 from gui.server.pome_notation.parse import PomeNotationParser
@@ -17,6 +18,10 @@ from tests.pome_notation.examples import (
     read,
     read_role,
 )
+
+LONG = ("--parent", "--read", "--read-write", "--create", "--granter")
+PARTS = ("--cluster", "--role", "--id", "--password-exp", "--comment", *LONG)
+PARTS += ("--connection-limit", "-p", "-r", "-rw", "-c", "-g", "-L", "-q")
 
 
 def test_role_gets_the_prefix_of_its_cluster() -> None:
@@ -81,6 +86,24 @@ def test_each_kind_of_parent(flag: str, parent: str) -> None:
     role = read_role(text=f"--role x {flag}").role
     assert role.member_of == (parent,)
     assert role.member_until == {}
+
+
+@pytest.mark.parametrize(
+    ("short", "long"),
+    [
+        ("-p team:2027-06-30", "--parent team:2027-06-30"),
+        ("-r warehouse_raw:2027-06-30", "--read warehouse_raw:2027-06-30"),
+        ("-rw warehouse_raw:remove", "--read-write warehouse_raw:remove"),
+        ("-c warehouse", "--create warehouse"),
+        ("-c *", "--create *"),
+        ("-g team", "--granter team"),
+        ("-L 5", "--connection-limit 5"),
+    ],
+)
+def test_a_long_flag_means_the_same_as_the_short_one(short: str, long: str) -> None:
+    assert read_role(text=f"--role human_x {long}") == read_role(
+        text=f"--role human_x {short}"
+    )
 
 
 def test_granter_is_no_member() -> None:
@@ -288,10 +311,40 @@ DATE = "is not a date such as 2027-06-30"
         (IN_LOCAL + "--role x -p y:30/6/2027", 2, f"'30/6/2027' {DATE}"),
         (IN_LOCAL + "--role x -p y:9999-12-31", 2, f"'9999-12-31' {DATE}"),
         (IN_LOCAL + "--role x -p y:", 2, f"'' {DATE}"),
+        (IN_LOCAL + "--role x -p y:0000-06-30", 2, f"'0000-06-30' {DATE}"),
+        (IN_LOCAL + "--role x -p y:2027-06-00", 2, f"'2027-06-00' {DATE}"),
+        (IN_LOCAL + "--role x -p y:2027-02-29", 2, f"'2027-02-29' {DATE}"),
+        (IN_LOCAL + "--role x -p y:0001-01-01", 2, f"'0001-01-01' {DATE}"),
+        (IN_LOCAL + "--role human_", 2, "role 'human_' has no name of its own"),
         (IN_LOCAL + "--role x -p y:2027-06-30:1", 2, f"'2027-06-30:1' {DATE}"),
         (IN_LOCAL + "--role x -p :2027-06-30", 2, "-p needs a name after it"),
         (IN_LOCAL + "--role x -p y --exp 2027-06-30", 2, "there is no flag --exp"),
         (IN_LOCAL + "--role x --password-exp 2027", 2, f"'2027' {DATE}"),
+        ("--cluster local --parent x", 1, "--parent comes before any --role"),
+        (IN_LOCAL + "--role x --parent", 2, "--parent needs a value after it"),
+        (IN_LOCAL + "--role x --read :2027-06-30", 2, "--read needs a name after it"),
+        (IN_LOCAL + "--role x -p y --parent y", 2, "--parent y is repeated"),
+        (IN_LOCAL + "--role x --parent y -p y", 2, "-p y is repeated"),
+        (
+            IN_LOCAL + "--role x -L 1 --connection-limit 2",
+            2,
+            "--connection-limit is repeated",
+        ),
+        (
+            IN_LOCAL + "--role x --connection-limit many",
+            2,
+            "--connection-limit needs a number, not 'many'",
+        ),
+        (
+            IN_LOCAL + "--role x --granter y",
+            2,
+            "--granter is only for a role that can log in",
+        ),
+        (
+            IN_LOCAL + "--role x --create *:2027-06-30",
+            2,
+            "--create * cannot have an end date",
+        ),
     ],
 )
 def test_problems_say_what_and_where(text: str, line: int, message: str) -> None:
@@ -331,6 +384,62 @@ def test_names_that_a_cluster_cannot_have(cluster: str) -> None:
     assert message.startswith("cluster name")
 
 
+@pytest.mark.parametrize("flag", ["-p", "-r", "-rw"])
+def test_a_star_is_only_for_creating_catalogs(flag: str) -> None:
+    ((line, message),) = problems(text=IN_LOCAL + f"--role x {flag} *")
+    assert line == 2
+    assert "*" in message
+
+
+def test_only_the_first_of_what_is_repeated_is_kept() -> None:
+    parsed = read(
+        text="--cluster local\n--role x --comment first\n--role x --comment second\n"
+        "--cluster local\n--role y"
+    )
+    (cluster,) = parsed.clusters
+    assert [role.role.comment for role in cluster.roles] == ["first"]
+    assert [problem.line for problem in parsed.problems] == [3, 4]
+
+
+def test_what_is_to_be_removed_is_no_parent() -> None:
+    parsed = read_role(text="--role x -p a:remove -p b:2027-06-30")
+    assert parsed.role.member_of == (name(short="b"),)
+    assert [(each.role, each.remove) for each in parsed.parents] == [
+        (name(short="a"), True),
+        (name(short="b"), False),
+    ]
+
+
+def test_an_empty_id_is_nobody() -> None:
+    assert read_role(text='--role human_x --id ""').person is None
+
+
+def test_the_mark_that_windows_puts_first_is_skipped() -> None:
+    assert problems(text="\ufeff--cluster local") == []
+
+
+@pytest.mark.parametrize(
+    "day",
+    ["0001-01-02", "9999-12-30", "2028-02-29", "0001-01-01T12:00Z"],
+)
+def test_days_at_the_edge_that_exist(day: str) -> None:
+    assert problems(text=IN_LOCAL + f"--role x -p y:{day}") == []
+
+
+@pytest.mark.parametrize("seed", range(300))
+def test_no_text_makes_it_fail(seed: int) -> None:
+    """Whatever is written, what is wrong is said with its line."""
+    chance = random.Random(seed)
+    words = [*PARTS, "local", "human_x", "x", "*", "5", ":", '"', '"a b"', "#", "\\"]
+    words += ["y:2027-06-30", "y:2027-02-30", "y:remove", "y:", ":2027-06-30", "å"]
+    text = "".join(
+        chance.choice(words) + chance.choice([" ", " ", "\n", ""]) for _ in range(40)
+    )
+    for start in ("", IN_LOCAL, IN_LOCAL + "--role human_x "):
+        lines = (start + text).count("\n") + 1
+        assert all(1 <= line <= lines for line, _ in problems(text=start + text))
+
+
 def test_every_problem_is_said_at_once() -> None:
     text = IN_LOCAL + "--role x -L a\n--role y -q z\n--role z -p a:b"
     assert [line for line, _ in problems(text=text)] == [2, 3, 4]
@@ -344,7 +453,7 @@ def test_what_belongs_to_something_wrong_says_nothing_of_its_own() -> None:
 def test_the_examples_in_the_documentation_can_be_read() -> None:
     page = Path(__file__).parents[2] / "docs" / "pome-notation.md"
     examples = re.findall(r"```pome\n(.*?)```", page.read_text(), re.DOTALL)
-    assert len(examples) == 4
+    assert len(examples) == 5
     for example in examples:
         assert problems(text=example) == []
 

@@ -158,15 +158,15 @@ def _cannot_be_asked_for(
     if parsed.person is not None:
         found.append("--id")
     if wanted.connection_limit not in (None, role.connection_limit):
-        found.append("-L")
+        found.append("-L (--connection-limit)")
     if wanted.valid_until not in (None, role.valid_until):
         found.append("--password-exp")
     if wanted.comment not in (None, role.comment):
         found.append("--comment")
     if parsed.granter_of:
-        found.append("-g")
+        found.append("-g (--granter)")
     if current is not None and wanted.create_catalog and not current.create_catalog:
-        found.append("-c * for a role that exists")
+        found.append("-c * (--create *) for a role that exists")
     return [
         NotationProblem(
             line=parsed.line,

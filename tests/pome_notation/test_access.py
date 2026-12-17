@@ -21,6 +21,12 @@ def test_read_role_needs_a_write_role_that_is_its_member() -> None:
     assert access_roles(roles=(read, tied)) == {RAW_READ, RAW_WRITE}
 
 
+def test_team_with_a_member_that_ends_like_a_write_role_is_not_one() -> None:
+    team = Role(name=name(short="team"))
+    tied = Role(name=name(short="team_write"), member_of=(team.name,))
+    assert access_roles(roles=(team, tied)) == frozenset()
+
+
 def test_role_that_can_log_in_is_never_one() -> None:
     assert (
         access_roles(roles=(Role(name=name(short="human_create"), login=True),))

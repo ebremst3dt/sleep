@@ -41,7 +41,7 @@ a role to the closest `--cluster`.
 | `--cluster local` | The roles after it are in this cluster. |
 | `--role analyst` | A role, without the part of its [name](roles.md#names) that is the same for the whole cluster. The whole name works too. |
 | `--id SE2321000016-AB12` | Whose role it is: their HSA-ID, in upper or lower case. They do not have to have logged in yet. Only for a role that can log in. |
-| `-L 5` | At most 5 connections at once. Without it there is no limit. |
+| `-L 5` or `--connection-limit 5` | At most 5 connections at once. Without it there is no limit. |
 | `--password-exp 2027-01-31` | The last day its password works. Without it the password does not expire. |
 | `--comment "text"` | A comment. |
 
@@ -52,12 +52,12 @@ The name says what kind of role it is. `human_` starts the name of a person's ro
 
 | Flag | Meaning |
 | --- | --- |
-| `-p analyst` | A parent role: it gets everything that `analyst` has. |
-| `-r warehouse_raw` | Read the schema `raw` in the catalog `warehouse`. |
-| `-rw warehouse_raw` | Read and write in it. |
-| `-c warehouse` | Create schemas in the catalog `warehouse`. |
-| `-c *` | Create catalogs, and schemas in them. |
-| `-g analyst` | [Granter](gui.md#granters): whoever the role belongs to adds people to `analyst` in the app, and removes them. It does not give what `analyst` has. Only for a role that can log in. For a schema, name its role, such as `-g warehouse_raw_read`. |
+| `-p analyst` or `--parent analyst` | A parent role: it gets everything that `analyst` has. |
+| `-r warehouse_raw` or `--read warehouse_raw` | Read the schema `raw` in the catalog `warehouse`. |
+| `-rw warehouse_raw` or `--read-write warehouse_raw` | Read and write in it. |
+| `-c warehouse` or `--create warehouse` | Create schemas in the catalog `warehouse`. |
+| `-c *` or `--create *` | Create catalogs, and schemas in them. |
+| `-g analyst` or `--granter analyst` | [Granter](gui.md#granters): whoever the role belongs to adds people to `analyst` in the app, and removes them. It does not give what `analyst` has. Only for a role that can log in. For a schema, name its role, such as `-g warehouse_raw_read`. |
 
 After the name comes a `:` and the last day, as in `-r warehouse_raw:2027-06-30`. Every `-p`, `-r`,
 `-rw`, `-c` and `-g` must have one, but for `-c *`, which cannot. How far ahead it can be is
@@ -70,6 +70,14 @@ After the name comes a `:` and the last day, as in `-r warehouse_raw:2027-06-30`
   ```pome
   --cluster local
   --role human_bob --id SE2321000016-EF56 -p analyst:2027-06-30
+  ```
+
+- **Short and long flags mean the same**, and one text can have both. An export and a snapshot always have
+  the short ones.
+
+  ```pome
+  --cluster local
+  --role human_bob --parent analyst:2027-06-30 --read-write warehouse_raw:2027-06-30
   ```
 
 - **`#` starts a comment**, to the end of the line. An export has a key to the flags at the top,

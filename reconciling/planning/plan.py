@@ -21,7 +21,7 @@ from reconciling.writing.change import (
     RevokePrivileges,
     RevokeAllPrivileges,
 )
-from reconciling.state import CatalogState, ClusterState
+from reconciling.reading.state import CatalogState, ClusterState
 from role_names import RoleNames
 
 logger = logging.getLogger(__name__)

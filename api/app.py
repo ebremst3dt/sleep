@@ -3,7 +3,7 @@
 Both connections take what they are not given here from the libpq environment
 variables, such as PGUSER and PGPASSWORD. The one to the store also takes its
 host, port and catalog from them. The one to a managed cluster goes to the host
-and port that are stored for it, or uses its URI: see store.clusters.
+and port that are stored for it, or uses its URI: see storing.clusters.
 """
 
 from __future__ import annotations
@@ -23,10 +23,10 @@ from reconciling.reconcile import (
     reconcile_platform,
     record_unreachable_cluster,
 )
-from store.clusters import get_cluster
-from store.declaration import Platform, ClusterSettings
-from store.results import ReconcileClusterResult, PreviewClusterResult
-from store.store import Store
+from storing.clusters import get_cluster
+from storing.declaration import Platform, ClusterSettings
+from storing.results import ReconcileClusterResult, PreviewClusterResult
+from storing.store import Store
 
 logger = logging.getLogger(__name__)
 

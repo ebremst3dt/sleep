@@ -3,7 +3,7 @@ import logging
 from postgres.cluster import ClusterRoleDeclaration
 from reconciling.writing.change import AddMembership, RemoveMembership
 from reconciling.planning.roles import undeclared_roles
-from reconciling.state import ClusterState
+from reconciling.reading.state import ClusterState
 
 logger = logging.getLogger(__name__)
 

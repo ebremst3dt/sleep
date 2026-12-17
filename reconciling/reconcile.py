@@ -12,8 +12,8 @@ from reconciling.planning.plan import PlanSummary, joined_summary
 from reconciling.planning.roles import catalogs_to_clear
 from reconciling.planning.revoke_all_plan import RevokeAllPlan
 from reconciling.reading.read import read_catalog_state, read_cluster_state
-from store.clusters import get_clusters
-from store.results import (
+from storing.clusters import get_clusters
+from storing.results import (
     DropRoleResult,
     ReconcileCatalogResult,
     ReconcileClusterRoleResult,
@@ -21,7 +21,7 @@ from store.results import (
     ReconcilePlatformResult,
     RevokeAllPrivilegesResult,
 )
-from store.store import Store
+from storing.store import Store
 from role_names import RoleNames
 
 logger = logging.getLogger(__name__)
@@ -31,8 +31,8 @@ CATALOG_FOR_THE_CLUSTER = "postgres"
 
 
 def reconcile_platform(store: Store) -> ReconcilePlatformResult:
-    """Reconciles each cluster of store.clusters.get_clusters whose timer says it is
-    time: see store.store.Store.cluster_due_for_reconcile. One that is not in the store is
+    """Reconciles each cluster of storing.clusters.get_clusters whose timer says it is
+    time: see storing.store.Store.cluster_due_for_reconcile. One that is not in the store is
     added to it first. One that is in the store and not in the clusters file is left
     alone. Commits what it stores.
 

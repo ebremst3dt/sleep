@@ -46,7 +46,7 @@ from reconciling.planning.cluster_role_plan import ClusterRolePlan
 from reconciling.planning.text import plans_text
 from reconciling.planning.revoke_all_plan import RevokeAllPlan
 from reconciling.reading.read import read_catalog_state, read_cluster_state
-from reconciling.state import (
+from reconciling.reading.state import (
     CatalogState,
     ClusterState,
     DefaultPrivilegesKey,

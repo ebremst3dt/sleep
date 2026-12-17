@@ -10,7 +10,7 @@ from reconciling.planning.plan import (
     without_removals,
 )
 from reconciling.planning.roles import undeclared_roles
-from reconciling.state import ClusterState
+from reconciling.reading.state import ClusterState
 
 
 @dataclass(frozen=True, kw_only=True)

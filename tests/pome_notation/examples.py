@@ -16,7 +16,7 @@ from gui.server.pome_notation.writing import write_pome
 from postgres.role import Role, RoleName
 from role_names import RoleNames
 from schema_roles import catalog_create_role, schema_roles
-from store.declaration import PlatformName
+from storing.declaration import PlatformName
 
 ZONE = ZoneInfo("Europe/Stockholm")
 # Every setting that is part of a name, so that the environment of who runs it is not.

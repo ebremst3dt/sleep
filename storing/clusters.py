@@ -5,7 +5,7 @@ nothing raised or logged here has a URI in it."""
 from __future__ import annotations
 from pathlib import Path
 from postgres.cluster import Cluster
-from store.store import Store
+from storing.store import Store
 from validation import LONGEST_CLUSTER, require_name_part, require_unique_names
 
 

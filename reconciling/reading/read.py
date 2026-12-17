@@ -10,7 +10,7 @@ from postgres.constants import PostgresConstants
 from postgres.grants import SequenceGrant, SequencePrivilege, TableGrant, TablePrivilege
 from postgres.role import Role, RoleName, require_role_name
 from postgres.schema import SchemaGrant, SchemaPrivilege
-from reconciling.state import (
+from reconciling.reading.state import (
     CatalogState,
     ClusterState,
     DefaultPrivilegesKey,

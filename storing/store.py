@@ -12,7 +12,7 @@ from config import Config
 from postgres.cluster import Cluster, ClusterDeclaration
 from postgres.role import Role, RoleName
 from reconciling.writing.change import TargetKind
-from store.declaration import (
+from storing.declaration import (
     Platform,
     PlatformName,
     ClusterSettings,
@@ -25,13 +25,13 @@ from store.declaration import (
     save_role_row,
     save_schema,
 )
-from store.results import (
+from storing.results import (
     DropRoleResult,
     ReconcileCatalogResult,
     ReconcileClusterRoleResult,
     ReconcileClusterResult,
 )
-from store.tables import CREATE_TABLES, StoreTables
+from storing.tables import CREATE_TABLES, StoreTables
 from validation import require_reconcile_minutes, require_unique_names
 
 logger = logging.getLogger(__name__)
@@ -40,7 +40,7 @@ logger = logging.getLogger(__name__)
 @dataclass(frozen=True)
 class Store:
     """No PostgreSQL equivalent: what is declared for each cluster of the config's
-    platform, and how reconciling them went. It is kept in the tables of store.tables.
+    platform, and how reconciling them went. It is kept in the tables of storing.tables.
 
     Nothing is committed until commit is called, or the block of connect ends."""
 

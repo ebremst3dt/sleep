@@ -16,15 +16,15 @@ from postgres.password import hash_password
 from postgres.role import Role
 from postgres.schema import Schema
 from reconciling.reconcile import reconcile_platform
-from store.clusters import get_cluster
+from storing.clusters import get_cluster
 from reconciling import reconcile
-from store.results import (
+from storing.results import (
     ReconcileClusterResult,
     ReconcilePlatformResult,
     ReconcileClusterRoleResult,
     PreviewClusterResult,
 )
-from store.store import Store
+from storing.store import Store
 from tests.browser.cluster import CATALOG, ENDS, PIPELINE, example_declaration
 from tests.pome_notation.examples import RAW_READ, name
 

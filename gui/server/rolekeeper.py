@@ -6,7 +6,7 @@ from urllib.parse import quote
 from urllib.request import Request, urlopen
 from pydantic import TypeAdapter
 from postgres.role import Role
-from store.declaration import Platform
+from storing.declaration import Platform
 
 _ROLE = TypeAdapter(Role)
 _ROLES = TypeAdapter(list[Role])

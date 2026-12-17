@@ -14,7 +14,7 @@ from reconciling.planning.plan import (
     without_removals,
 )
 from reconciling.planning.privileges import plan_privileges
-from reconciling.state import CatalogState
+from reconciling.reading.state import CatalogState
 from role_names import RoleNames
 
 

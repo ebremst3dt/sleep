@@ -16,7 +16,7 @@ from psycopg import sql
 from psycopg.rows import class_row
 from gui.server.login import User
 from postgres.role import RoleName
-from store.declaration import PlatformName
+from storing.declaration import PlatformName
 
 
 class ChangeKind(StrEnum):

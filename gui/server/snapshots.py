@@ -12,7 +12,7 @@ from typing import LiteralString
 import psycopg
 from psycopg import sql
 from psycopg.rows import class_row
-from store.declaration import PlatformName
+from storing.declaration import PlatformName
 
 
 @dataclass(frozen=True)

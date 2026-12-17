@@ -23,7 +23,7 @@ from reconciling.planning.roles import (
     plan_role_settings,
     undeclared_roles,
 )
-from reconciling.state import ClusterState
+from reconciling.reading.state import ClusterState
 
 logger = logging.getLogger(__name__)
 

@@ -3,14 +3,14 @@
 The store keeps what is declared for each managed cluster in PostgreSQL tables, so
 that an application can edit it. It is the app's own state. The tables are in the
 schema that the [config](../README.md#configuration) names as `store_schema`,
-`zzz_store` unless set, and are defined in [store/tables.py](../store/tables.py).
+`zzz_store` unless set, and are defined in [storing/tables.py](../storing/tables.py).
 
 Keep the store in a catalog that the app does not manage, so that a mistake in a
 declaration can never reach it.
 
 ```python
 from postgres.cluster import Cluster
-from store.store import Store
+from storing.store import Store
 
 cluster = Cluster(name="local", uri="postgresql://rolekeeper:secret@localhost:5432")
 with Store.connect(config=config) as store:
@@ -73,7 +73,7 @@ The name can only have lowercase letters and digits, at most 16, because it is p
 [name of every role](roles.md#names) in the cluster. The URI must say the host. A catalog in
 it is not used: each declared catalog is connected to in turn.
 
-`get_clusters` in [store/clusters.py](../store/clusters.py) reads the file. The
+`get_clusters` in [storing/clusters.py](../storing/clusters.py) reads the file. The
 [API](api.md) calls it once a minute. A cluster that is new in the file is added to the store with
 nothing declared, so roles can be added to it. A cluster that is taken out
 of the file is no longer connected to, but it stays in the store with what is declared for it, and

@@ -94,7 +94,7 @@ class Role:
     Defaults match what CREATE ROLE gives you when no options are specified.
 
     Used both for a role that is declared and for one read from the cluster: see
-    reconciling.state.ClusterState. One that was read never has a password, which is
+    reconciling.reading.state.ClusterState. One that was read never has a password, which is
     not read.
 
     Field metadata names the matching column in pg_roles; see postgres_columns().

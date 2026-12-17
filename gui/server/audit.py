@@ -23,7 +23,7 @@ from gui.server.login import User
 from gui.server.people import OwnRole, Person
 from gui.server.requests import Change, ChangeKind, RoleRequest
 from postgres.role import Role, RoleName
-from store.declaration import PlatformName
+from storing.declaration import PlatformName
 
 
 class AuditAction(StrEnum):

@@ -14,7 +14,7 @@ from reconciling.planning.compare import (
     compare_privileges,
     held_privileges_of,
 )
-from reconciling.state import CatalogState, DefaultPrivilegesKey
+from reconciling.reading.state import CatalogState, DefaultPrivilegesKey
 
 
 def table_creators(declared: Schema, catalog_state: CatalogState) -> list[str]:

@@ -12,7 +12,7 @@ from gui.server.pome_notation.cluster import ClusterRoles
 from gui.server.pome_notation.platform import PomePlatform
 from postgres.role import Role, RoleName
 from schema_roles import catalog_create_role, schema_roles
-from store.declaration import PlatformName
+from storing.declaration import PlatformName
 from tests.pome_notation.examples import LATEST_END, names, read, write
 
 TEXTS = ["", " ", "word", "åäö 🍎", '"', "\\", "\\n", "\n", "\r\n", "#", "--role x"]

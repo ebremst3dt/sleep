@@ -10,7 +10,7 @@ from reconciling.writing.change import (
     LockOutRole,
     SetRoleSettings,
 )
-from reconciling.state import ClusterState
+from reconciling.reading.state import ClusterState
 
 logger = logging.getLogger(__name__)
 

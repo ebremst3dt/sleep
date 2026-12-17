@@ -17,13 +17,13 @@ from reconciling.planning.revoke_all_plan import RevokeAllPlan
 from reconciling.reading.read import read_catalog_state, read_cluster_state
 from reconciling.reconcile import CATALOG_FOR_THE_CLUSTER
 from role_names import RoleNames
-from store.results import (
+from storing.results import (
     DropRoleResult,
     ReconcileCatalogResult,
     ReconcileClusterRoleResult,
     PreviewClusterResult,
 )
-from store.store import Store
+from storing.store import Store
 
 logger = logging.getLogger(__name__)
 

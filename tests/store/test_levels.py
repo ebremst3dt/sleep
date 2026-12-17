@@ -10,8 +10,8 @@ from api import app as api
 from config import Config
 from postgres.catalog import Catalog
 from postgres.cluster import Cluster
-from store.results import ReconcileClusterResult
-from store.store import Store
+from storing.results import ReconcileClusterResult
+from storing.store import Store
 from tests.browser.cluster import (
     CATALOG,
     OTHER_CATALOG,

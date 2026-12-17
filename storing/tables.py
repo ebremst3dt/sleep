@@ -131,17 +131,17 @@ CREATE TABLE IF NOT EXISTS {schema}.privilege_grant (
     FOREIGN KEY (cluster, grantee) REFERENCES {schema}.role ON DELETE CASCADE
 );
 
--- store.results.ReconcileClusterResult: one time the app reconciled a cluster.
+-- storing.results.ReconcileClusterResult: one time the app reconciled a cluster.
 CREATE TABLE IF NOT EXISTS {schema}.reconcile_cluster_result (
     id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     cluster text NOT NULL REFERENCES {schema}.cluster ON DELETE CASCADE,
     started_at timestamptz NOT NULL,
     finished_at timestamptz NOT NULL,
-    -- store.results.ReconcileClusterRoleResult as JSON.
+    -- storing.results.ReconcileClusterRoleResult as JSON.
     roles jsonb NOT NULL,
-    -- A list with a store.results.ReconcileCatalogResult for each declared catalog.
+    -- A list with a storing.results.ReconcileCatalogResult for each declared catalog.
     catalogs jsonb NOT NULL,
-    -- store.results.DropRoleResult. NULL = the roles failed, so it was skipped.
+    -- storing.results.DropRoleResult. NULL = the roles failed, so it was skipped.
     cleanup jsonb
 );
 """

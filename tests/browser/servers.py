@@ -19,8 +19,8 @@ from psycopg import sql
 from pydantic import TypeAdapter
 from postgres.cluster import Cluster
 from postgres.role import Role
-from store.results import ReconcileClusterResult
-from store.store import Store
+from storing.results import ReconcileClusterResult
+from storing.store import Store
 from tests.browser.cluster import (
     CATALOG,
     CONFIG,

@@ -305,7 +305,7 @@ called `local`, here the one on port 5432:
 python -c '
 from example import CLUSTER, CONFIG, example_declaration
 from postgres.cluster import Cluster
-from store.store import Store
+from storing.store import Store
 with Store.connect(config=CONFIG) as store:
     store.create_tables()
     store.track_clusters(

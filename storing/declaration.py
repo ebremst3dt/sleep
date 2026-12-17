@@ -1,5 +1,5 @@
 """What is declared for a cluster, and how each part of it is saved and loaded. Use
-store.store.Store, which does it for a whole cluster."""
+storing.store.Store, which does it for a whole cluster."""
 
 from __future__ import annotations
 from collections.abc import Collection
@@ -12,7 +12,7 @@ from postgres.role import Role, RoleName
 from postgres.schema import Schema, SchemaGrant, SchemaPrivilege
 from reconciling.writing.change import TargetKind
 from schema_roles import without_end
-from store.tables import StoreTables
+from storing.tables import StoreTables
 
 # No PostgreSQL equivalent: a declared grant of any of the four kinds, each stored as
 # one row of the table privilege_grant.

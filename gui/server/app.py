@@ -88,7 +88,7 @@ from gui.server.snapshots import Snapshot, SnapshotSettings, SnapshotTables
 from postgres.role import Role, RoleName
 from role_names import RoleNames
 from schema_roles import without_end
-from store.declaration import PlatformName, ClusterSettings
+from storing.declaration import PlatformName, ClusterSettings
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -362,7 +362,7 @@ class ShownCluster:
 class ShownPlatform:
     """The platform as the browser gets it."""
 
-    name: str  # store.declaration.Platform.name
+    name: str  # storing.declaration.Platform.name
     clusters: tuple[ShownCluster, ...]
 
 

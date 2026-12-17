@@ -19,7 +19,7 @@ planned with, and taken and returned by the API.
 - make a variant of a type for one use, such as `RoleEdit`, `RoleResponse`, `RoleRow`
   or `DeclaredRole`
 - subclass a type to add or hide a field
-- make a file named after an object that already has one, such as `store/roles.py`
+- make a file named after an object that already has one, such as `storing/roles.py`
 
 ## Instead
 
@@ -29,12 +29,12 @@ planned with, and taken and returned by the API.
 | A field must not be returned, such as a password hash | Leave it out at the route, with `response_model_exclude`. |
 | A field may not be set by the caller | Refuse the request at the route when it is set. |
 | A changed copy | `dataclasses.replace`. |
-| Saving or loading the object | A method of `Store` in `store/store.py` that takes or returns the class. |
+| Saving or loading the object | A method of `Store` in `storing/store.py` that takes or returns the class. |
 
 ## When a new class is right
 
 When it is a concept that no existing class describes, such as `Plan`, `ReconcileClusterResult` or
-`ClusterSettings`. Search `postgres/`, `reconciling/` and `store/` first. If most of the new
+`ClusterSettings`. Search `postgres/`, `reconciling/` and `storing/` first. If most of the new
 class's fields are already on an existing one, it is a copy and not a new concept.
 
 If an existing type really cannot do the job, say why and ask Erik before adding one.
